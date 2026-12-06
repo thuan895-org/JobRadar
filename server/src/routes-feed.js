@@ -82,7 +82,7 @@ function feedItem(row, scored) {
 // read from the database only for jobs not scored yet and for the jobs shown.
 const scoreCache = new Map(); // userId -> { version, scores: Map(jobId -> { score, matched, regionOk }) }
 const SCORE_CACHE_USERS = 300;
-const SCORE_CACHE_PER_USER = 1500;
+const SCORE_CACHE_PER_USER = 5000;
 
 function scoresFor(user, profile) {
   const version = `${profile.updated_at ?? ''}`;
@@ -102,7 +102,7 @@ async function descriptions(ids, length) {
   return new Map(rows.map((r) => [r.id, r.description ?? '']));
 }
 
-async function feed(user, params, config) {
+export async function feed(user, params, config, { cacheLimit = SCORE_CACHE_PER_USER } = {}) {
   const profile = await getProfile(user.id);
   const scoring = scoringConfig(profile, config);
   const cutoff = new Date(Date.now() - FEED_DAYS * 864e5).toISOString();
@@ -120,13 +120,21 @@ async function feed(user, params, config) {
   // A job the admin marked as a scam disappears from New; if the user saved it, it stays there with a warning.
   // Scam or closed jobs leave New; anyone who saved or applied keeps them, with a mark.
   const scores = scoresFor(user, profile);
-  const unscored = rows.filter((r) => !scores.has(r.id));
+  const rowScores = new Map();
+  const unscored = [];
+  for (const r of rows) {
+    const cached = scores.get(r.id);
+    if (cached) rowScores.set(r.id, cached);
+    else unscored.push(r);
+  }
   const texts = await descriptions(unscored.map((r) => r.id), 6000);
   for (const r of unscored) {
-    if (scores.size >= SCORE_CACHE_PER_USER) scores.delete(scores.keys().next().value);
-    scores.set(r.id, scoreRow({ ...r, description: texts.get(r.id) ?? '' }, scoring));
+    const scored = scoreRow({ ...r, description: texts.get(r.id) ?? '' }, scoring);
+    rowScores.set(r.id, scored);
+    if (scores.size >= cacheLimit) scores.delete(scores.keys().next().value);
+    scores.set(r.id, scored);
   }
-  const items = rows.map((r) => feedItem(r, scores.get(r.id))).filter((it) => !((it.flag === 'scam' || it.flag === 'closed') && it.status === 'new'));
+  const items = rows.map((r) => feedItem(r, rowScores.get(r.id))).filter((it) => !((it.flag === 'scam' || it.flag === 'closed') && it.status === 'new'));
   const tab = STATUSES.includes(params.get('tab')) || params.get('tab') === 'all' ? params.get('tab') : 'new';
   const regionOnly = (params.get('regionOnly') ?? (profile.region_only ? '1' : '0')) === '1';
   // New jobs below 0 do not fit the profile at all; saved/applied/hidden ones always show.

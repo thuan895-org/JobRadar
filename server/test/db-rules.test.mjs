@@ -5,6 +5,8 @@ const { saveProfile } = await import(R + 'profiles.js');
 const { clientIp, limiter } = await import(R + 'http.js');
 const { checkoutInfo } = await import(R + 'billing.js');
 const { tag } = await import(R + 'sources.js');
+const { feed } = await import(R + 'routes-feed.js');
+const { loadConfig } = await import(R + 'util.js');
 await initDb();
 const checks = [];
 const check = (name, ok) => { checks.push(ok); console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}`); };
@@ -78,6 +80,15 @@ await pool.query(`INSERT INTO jobs (id, source, title, url, score, first_seen, l
 const cands = (await aiCandidates({ minScore: 20, limit: 10 })).map((j) => j.id);
 check('aiCandidates excludes scam and closed jobs', cands.includes('cand-ok') && !cands.includes('cand-scam') && !cands.includes('cand-closed'));
 check('RSS tag() parses elements with attributes and CDATA', tag('<item><guid isPermaLink="false"><![CDATA[abc-123]]></guid></item>', 'guid') === 'abc-123');
+
+// Regression: feed() must never throw when rows.length > scoreCache per-user limit
+await pool.query(`
+  INSERT INTO jobs (id, source, title, url, description, location, first_seen, last_seen, posted_at, region_ok)
+  SELECT 'big-' || g, 'Remote OK', 'React job ' || g, 'https://x/' || g, 'react typescript frontend', 'Anywhere', $1, $1, $1, TRUE
+  FROM generate_series(1, 200) g
+`, [fresh]);
+const bigFeed = await feed(qUser, new URLSearchParams('tab=new&minScore=-999'), loadConfig(), { cacheLimit: 50 });
+check('feed() handles rows exceeding scoreCache cap without crashing feedItem', bigFeed.jobs.length === 150 && bigFeed.total >= 200);
 
 console.log(`\n${checks.filter(Boolean).length}/${checks.length} checks passed`);
 process.exit(checks.every(Boolean) ? 0 : 1);
