@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Alert, Card, ErrorBoundary, Logo, Spinner, api, ApiError, daysLeft, type User } from '@jobradar/shared';
+import { Alert, Card, ConfirmDialog, ErrorBoundary, Logo, SkipLink, Spinner, ThemeToggle, ToastProvider, api, ApiError, daysLeft, useToast, type User } from '@jobradar/shared';
 import { AiUsage, Blog, JobPosts, Payments, Reports, Sources } from './sections';
 
 const PLAN = { trial: 'Dùng thử', pro: 'Pro', free: 'Free' } as const;
@@ -47,19 +47,29 @@ function Stat({ label, value }: { label: string; value: number }) {
 }
 
 function Users() {
+  const toast = useToast();
   const [users, setUsers] = useState<User[] | null>(null);
   const [error, setError] = useState('');
   const [q, setQ] = useState('');
+  const [grantTarget, setGrantTarget] = useState<User | null>(null);
+  const [grantBusy, setGrantBusy] = useState(false);
   useEffect(() => {
     api<{ users: User[] }>('/api/admin/users').then((r) => setUsers(r.users)).catch((e) => setError(e.message));
   }, []);
-  const grant = async (u: User) => {
-    if (!confirm(`Cộng 30 ngày Pro cho ${u.email}? (ghi vào lịch sử thanh toán với số tiền 0đ)`)) return;
+  const doGrant = async () => {
+    if (!grantTarget) return;
+    setGrantBusy(true);
+    setError('');
     try {
-      const r = await api<{ user: User }>(`/api/admin/users/${encodeURIComponent(u.id)}/pro`, { body: { days: 30 } });
-      setUsers((list) => list && list.map((x) => (x.id === u.id ? r.user : x)));
+      const r = await api<{ user: User }>(`/api/admin/users/${encodeURIComponent(grantTarget.id)}/pro`, { body: { days: 30 } });
+      setUsers((list) => list && list.map((x) => (x.id === grantTarget.id ? r.user : x)));
+      toast({ text: `Đã cộng 30 ngày Pro cho ${grantTarget.email}.`, kind: 'success' });
+      setGrantTarget(null);
     } catch (e) {
       setError((e as Error).message);
+      setGrantTarget(null);
+    } finally {
+      setGrantBusy(false);
     }
   };
   const shown = useMemo(() => (users ?? []).filter((u) => `${u.name} ${u.email}`.toLowerCase().includes(q.trim().toLowerCase())), [users, q]);
@@ -92,7 +102,7 @@ function Users() {
                   <td className="px-4 py-3"><div className="font-medium">{u.name || '—'}</div><div className="text-xs text-muted">{u.email}</div></td>
                   <td className="px-4 py-3">
                     <div className="font-medium">{PLAN[u.plan]}{u.plan === 'pro' ? ` · đến ${fmtDate(u.proUntil)}` : u.plan === 'trial' ? ` · còn ${daysLeft(u.trialEndsAt)} ngày` : ''}</div>
-                    <button onClick={() => grant(u)} className="text-xs font-semibold text-brand hover:underline">+30 ngày Pro</button>
+                    <button onClick={() => setGrantTarget(u)} className="text-xs font-semibold text-brand hover:underline">+30 ngày Pro</button>
                   </td>
                   <td className="px-4 py-3">{[u.hasPassword && 'Mật khẩu', u.googleLinked && 'Google'].filter(Boolean).join(' + ')}{u.telegramLinked ? ' · Telegram' : ''}</td>
                   <td className="px-4 py-3">{u.emailVerified ? <span className="text-good">Đã xác minh</span> : <span className="text-warn">Chưa</span>}</td>
@@ -106,6 +116,16 @@ function Users() {
           </table>
         </div>
       </Card>
+      <ConfirmDialog
+        open={Boolean(grantTarget)}
+        title="Cộng 30 ngày Pro?"
+        message={grantTarget ? `Cộng 30 ngày Pro cho ${grantTarget.email}? Giao dịch sẽ được ghi vào lịch sử thanh toán với số tiền 0đ.` : ''}
+        confirmLabel="Cộng 30 ngày"
+        variant="primary"
+        busy={grantBusy}
+        onClose={() => setGrantTarget(null)}
+        onConfirm={doGrant}
+      />
     </div>
   );
 }
@@ -137,17 +157,22 @@ function AdminApp() {
   if (state === 'loading') return <div className="grid min-h-screen place-items-center text-brand"><Spinner /></div>;
   if (state !== 'ok') return <Gate state={state} />;
   const current = SECTIONS.find((s) => s.id === section)!;
+  useEffect(() => { document.title = `${current.label} — JobRadar Admin`; }, [current.label]);
   const pickSection = (id: string) => {
     setSection(id);
     if (window.location.hash !== `#${id}`) window.location.hash = id;
   };
   return (
     <div className="min-h-screen lg:grid lg:grid-cols-[240px_1fr]">
+      <SkipLink />
       <aside className="border-b border-line bg-surface p-4 lg:min-h-screen lg:border-r lg:border-b-0">
-        <Logo suffix="Admin" />
-        <nav className="mt-6 flex gap-1 overflow-x-auto lg:flex-col">
+        <div className="flex items-center justify-between gap-2">
+          <Logo suffix="Admin" />
+          <ThemeToggle />
+        </div>
+        <nav aria-label="Điều hướng quản trị" className="mt-6 flex gap-1 overflow-x-auto lg:flex-col">
           {SECTIONS.map((s) => (
-            <button key={s.id} onClick={() => pickSection(s.id)}
+            <button key={s.id} onClick={() => pickSection(s.id)} aria-current={s.id === section ? 'page' : undefined}
               className={`flex shrink-0 items-center justify-between gap-3 rounded-lg px-3 py-2 text-left text-sm font-medium ${s.id === section ? 'bg-brand-soft text-brand' : 'text-muted hover:bg-bg hover:text-text'}`}>
               {s.label}
               {!s.ready && <span className="rounded bg-bg px-1.5 py-0.5 text-[10px] uppercase text-muted">sắp có</span>}
@@ -160,7 +185,7 @@ function AdminApp() {
           <a href="/app/" className="mt-3 inline-block text-brand hover:underline">← Về ứng dụng</a>
         </div>
       </aside>
-      <main className="p-4 sm:p-8">
+      <main id="main-content" className="p-4 sm:p-8">
         <h1 className="mb-6 text-2xl font-bold tracking-tight">{current.label}</h1>
         {PAGES[section] ? (() => { const Page = PAGES[section]; return <Page />; })() : <Card><p className="text-muted">Phần này đang được xây dựng.</p></Card>}
       </main>
@@ -169,5 +194,5 @@ function AdminApp() {
 }
 
 export default function App() {
-  return <ErrorBoundary><AdminApp /></ErrorBoundary>;
+  return <ErrorBoundary><ToastProvider><AdminApp /></ToastProvider></ErrorBoundary>;
 }

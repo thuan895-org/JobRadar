@@ -92,6 +92,7 @@ export function Privacy() {
 }
 
 export function Terms() {
+  const { config } = useSession();
   const op = useOperator();
   return (
     <DocLayout>
@@ -115,7 +116,7 @@ export function Terms() {
       <p>Cảnh báo lừa đảo của JobRadar chỉ mang tính tham khảo. Không chuyển tiền, đặt cọc hay cung cấp giấy tờ tuỳ thân cho bên tuyển dụng chưa xác minh. Hãy báo cáo tin đáng ngờ để chúng tôi kiểm tra.</p>
 
       <h2>6. Gói dịch vụ</h2>
-      <p>Tài khoản mới được dùng thử miễn phí mọi tính năng trong 7 ngày. Sau đó bạn có thể dùng gói Miễn phí hoặc gói Pro (79.000đ/tháng). Cách thanh toán sẽ được công bố trong ứng dụng. Nếu giá thay đổi, chúng tôi thông báo trước khi áp dụng.</p>
+      <p>Tài khoản mới được dùng thử miễn phí mọi tính năng trong 7 ngày. Sau đó bạn có thể dùng gói Miễn phí hoặc gói Pro ({(config?.priceVnd ?? 79000).toLocaleString('vi-VN')}đ/tháng). Cách thanh toán sẽ được công bố trong ứng dụng. Nếu giá thay đổi, chúng tôi thông báo trước khi áp dụng.</p>
 
       <h2>7. Hành vi bị cấm</h2>
       <ul>

@@ -1,7 +1,7 @@
 // Phase 2 pages: post a job, my posts and their applicants (employer side);
 // a posted job's detail and the apply form, and my applications (candidate side).
 import { useEffect, useState } from 'react';
-import { Alert, Button, Card, Field, Pills, Spinner, TagInput, TextArea, api } from '@jobradar/shared';
+import { Alert, Button, Card, ConfirmDialog, Field, Pills, Spinner, TagInput, TextArea, api } from '@jobradar/shared';
 import { AppLayout } from '../layouts';
 import { Link, navigate } from '../router';
 import { ReportDialog } from './report';
@@ -68,7 +68,7 @@ function PostForm({ initial, onSaved, onCancel }: { initial?: Post; onSaved: () 
           <Field label="Tối đa (USD)" type="number" min={0} value={String(f.budgetMaxUsd)} onChange={set('budgetMaxUsd')} />
         </div>
         <TagInput label="Kỹ năng cần" value={skills} onChange={setSkills} placeholder="react, figma, tiếng anh…" hint="Giúp JobRadar gửi tin tới đúng người." />
-        <TextArea label="Mô tả công việc" required rows={10} minLength={80} maxLength={20000} value={f.description} onChange={set('description')}
+        <TextArea label="Mô tả công việc" required rows={10} minLength={80} maxLength={20000} showCount value={f.description} onChange={set('description')}
           placeholder="Việc cần làm, yêu cầu, thời hạn, cách làm việc, quyền lợi…" hint="Ít nhất 80 ký tự." />
         <div>
           <div className="mb-2 text-sm font-medium">Nhận hồ sơ</div>
@@ -88,6 +88,8 @@ export function EmployerPage() {
   const [posts, setPosts] = useState<Post[] | null>(null);
   const [error, setError] = useState('');
   const [editing, setEditing] = useState<Post | 'new' | null>(null);
+  const [closing, setClosing] = useState<Post | null>(null);
+  const [closeBusy, setCloseBusy] = useState(false);
   const load = () => api<{ posts: Post[] }>('/api/employer/posts').then((r) => setPosts(r.posts)).catch((e) => setError(e.message));
   useEffect(() => { load(); }, []);
   return (
@@ -114,16 +116,35 @@ export function EmployerPage() {
                 {p.applyMode === 'in_app' && (p.status === 'approved' || p.status === 'closed') && <Link to={`/employer/${p.id}`} className="rounded-lg border border-line px-3.5 py-2 text-sm font-semibold hover:border-brand">{p.applicants ?? 0} ứng viên</Link>}
                 {p.status === 'approved' && <a href={`/viec-lam/${p.id}`} target="_blank" rel="noopener" className="rounded-lg border border-line px-3.5 py-2 text-sm font-semibold hover:border-brand">Xem tin ↗</a>}
                 {p.status !== 'closed' && <Button onClick={() => setEditing(p)}>Sửa</Button>}
-                {p.status === 'approved' && <Button variant="danger" onClick={async () => {
-                  if (!confirm('Đóng tin này? Tin sẽ không nhận thêm hồ sơ.')) return;
-                  try { await api(`/api/employer/posts/${p.id}/close`, { body: {} }); load(); }
-                  catch (err) { setError((err as Error).message); }
-                }}>Đóng tin</Button>}
+                {p.status === 'approved' && <Button variant="danger" onClick={() => setClosing(p)}>Đóng tin</Button>}
               </div>
             </div>
           </Card>
         ))}
       </div>
+      <ConfirmDialog
+        open={Boolean(closing)}
+        title="Đóng tin tuyển dụng?"
+        message={closing ? `Đóng tin "${closing.title}"? Tin sẽ rời khỏi danh sách Mới và không nhận thêm hồ sơ.` : ''}
+        confirmLabel="Đóng tin"
+        busy={closeBusy}
+        onClose={() => setClosing(null)}
+        onConfirm={async () => {
+          if (!closing) return;
+          setCloseBusy(true);
+          setError('');
+          try {
+            await api(`/api/employer/posts/${closing.id}/close`, { body: {} });
+            setClosing(null);
+            load();
+          } catch (err) {
+            setError((err as Error).message);
+            setClosing(null);
+          } finally {
+            setCloseBusy(false);
+          }
+        }}
+      />
     </AppLayout>
   );
 }
@@ -231,7 +252,7 @@ export function JobDetailPage({ postId }: { postId: string }) {
                 }
               }}>
                 <h2 className="text-lg font-semibold">Ứng tuyển</h2>
-                <TextArea label="Lời nhắn cho nhà tuyển dụng" required rows={6} minLength={20} maxLength={4000} value={message} onChange={(e) => setMessage(e.target.value)}
+                <TextArea label="Lời nhắn cho nhà tuyển dụng" required rows={6} minLength={20} maxLength={4000} showCount value={message} onChange={(e) => setMessage(e.target.value)}
                   placeholder="Giới thiệu ngắn: bạn đã làm việc tương tự chưa, làm được trong bao lâu, link sản phẩm…" />
                 {data.hasCv ? (
                   <label className="flex items-center gap-3 text-sm"><input type="checkbox" className="size-4 accent-brand" checked={shareCv} onChange={(e) => setShareCv(e.target.checked)} /> Gửi kèm CV trong hồ sơ của tôi</label>

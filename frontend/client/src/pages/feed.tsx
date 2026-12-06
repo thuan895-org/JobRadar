@@ -1,6 +1,6 @@
 // The main page: jobs picked for this user, with summaries, AI fit and apply kits.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Button, Card, Spinner, Toggle, api } from '@jobradar/shared';
+import { Alert, Button, Card, Skeleton, Spinner, Toggle, api, useToast } from '@jobradar/shared';
 import { AppLayout } from '../layouts';
 import { Link, navigate } from '../router';
 import { useSession } from '../session';
@@ -8,7 +8,6 @@ import { VerifyBanner } from './home';
 import { KitDialog } from './kit';
 import { ReportDialog } from './report';
 import { AdCard, AdsConsent, useAds } from '../ads';
-import { Fragment } from 'react';
 
 type Status = 'new' | 'saved' | 'applied' | 'hidden';
 type Job = {
@@ -225,10 +224,42 @@ function JobCard({ job, ai, pro, highlights, onRetry, watch, onStatus, onKit, on
   );
 }
 
+const STATUS_LABEL: Record<Status, string> = {
+  new: 'Đã chuyển về Mới',
+  saved: 'Đã lưu job',
+  applied: 'Đã đánh dấu đã nộp',
+  hidden: 'Đã ẩn job',
+};
+
+function FeedSkeleton() {
+  return (
+    <div role="status" aria-busy="true" aria-label="Đang tải danh sách job" className="space-y-3">
+      {[0, 1, 2].map((i) => (
+        <Card key={i} className="space-y-4">
+          <div className="flex gap-4">
+            <Skeleton className="h-14 w-14 shrink-0 rounded-xl" />
+            <div className="flex-1 space-y-2">
+              <Skeleton className="h-5 w-3/4" />
+              <Skeleton className="h-4 w-1/2" />
+            </div>
+          </div>
+          <Skeleton className="h-20 w-full rounded-xl" />
+          <div className="flex gap-2">
+            <Skeleton className="h-9 w-28" />
+            <Skeleton className="h-9 w-20" />
+            <Skeleton className="h-9 w-20" />
+          </div>
+        </Card>
+      ))}
+    </div>
+  );
+}
+
 // ---- The page ----
 
 export function FeedPage() {
   const { user } = useSession();
+  const toast = useToast();
   const [tab, setTab] = useState<Status>('new');
   const [sort, setSort] = useState('fit');
   const [source, setSource] = useState('');
@@ -275,14 +306,31 @@ export function FeedPage() {
 
   const patch = (id: string, change: Partial<Job>) => setFeed((f) => f && { ...f, jobs: f.jobs.map((j) => (j.id === id ? { ...j, ...change } : j)) });
 
-  const setStatus = async (job: Job, status: Status) => {
+  const setStatus = async (job: Job, status: Status, { silent = false } = {}) => {
+    const prevStatus = job.status;
     // Leave the current tab at once; the counts catch up on the next load.
     setFeed((f) => f && {
       ...f,
       jobs: f.jobs.filter((j) => j.id !== job.id || status === tab),
-      counts: { ...f.counts, [job.status]: f.counts[job.status] - 1, [status]: f.counts[status] + 1 },
+      counts: { ...f.counts, [prevStatus]: Math.max(0, f.counts[prevStatus] - 1), [status]: f.counts[status] + 1 },
     });
-    await api(`/api/feed/${encodeURIComponent(job.id)}/status`, { body: { status } }).catch(() => load());
+    try {
+      await api(`/api/feed/${encodeURIComponent(job.id)}/status`, { body: { status } });
+      if (!silent) {
+        toast({
+          text: STATUS_LABEL[status],
+          actionLabel: 'Hoàn tác',
+          onAction: () => {
+            void api(`/api/feed/${encodeURIComponent(job.id)}/status`, { body: { status: prevStatus } })
+              .then(() => load())
+              .catch(() => load());
+          },
+        });
+      }
+    } catch {
+      void load();
+      toast({ text: 'Không cập nhật được trạng thái. Đã tải lại danh sách.', kind: 'error' });
+    }
   };
 
   const aiScore = async (job: Job) => {
@@ -340,7 +388,7 @@ export function FeedPage() {
         </div>
 
         {error && <Alert kind="error">{error}</Alert>}
-        {!feed && !error && <div className="py-16 text-center text-brand"><Spinner /></div>}
+        {!feed && !error && <FeedSkeleton />}
         {feed && jobs.length === 0 && (
           <Card className="py-12 text-center text-muted">
             {tab === 'new' ? (query || source ? 'Không có job nào khớp bộ lọc.' : 'Chưa có job mới phù hợp. JobRadar quét các trang mỗi giờ, quay lại sau nhé.')
@@ -348,13 +396,15 @@ export function FeedPage() {
           </Card>
         )}
         <div className="space-y-3">
-          {jobs.slice(0, shown).map((job, i) => (
-            <Fragment key={job.id}>
-            {ads.show && i > 0 && i % 8 === 0 && <AdCard google={ads.google} />}
-            <JobCard key={job.id} job={job} ai={Boolean(feed?.ai)} pro={Boolean(user?.proFeatures)} highlights={get(job)} onRetry={() => retry(job.id)} watch={watch}
-              onStatus={(s) => setStatus(job, s)} onKit={() => setKitJob(job)} onAiScore={() => aiScore(job)} onReport={() => setReportJob(job)} />
-            </Fragment>
-          ))}
+          {jobs.slice(0, shown).flatMap((job, i) => {
+            const items: React.JSX.Element[] = [];
+            if (ads.show && i > 0 && i % 8 === 0) items.push(<AdCard key={`ad-slot-${Math.floor(i / 8)}`} google={ads.google} />);
+            items.push(
+              <JobCard key={job.id} job={job} ai={Boolean(feed?.ai)} pro={Boolean(user?.proFeatures)} highlights={get(job)} onRetry={() => retry(job.id)} watch={watch}
+                onStatus={(s) => setStatus(job, s)} onKit={() => setKitJob(job)} onAiScore={() => aiScore(job)} onReport={() => setReportJob(job)} />,
+            );
+            return items;
+          })}
         </div>
         {jobs.length > shown && (
           <div className="text-center"><Button onClick={() => setShown(shown + PAGE)}>Xem thêm ({jobs.length - shown} job)</Button></div>

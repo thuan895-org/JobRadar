@@ -2,29 +2,30 @@
  * JobRadar design tokens, shared by the user app and the admin app.
  * Colors are CSS variables so dark mode only swaps the values; Tailwind
  * exposes them as utilities (bg-surface, text-muted, border-line, ...).
+ * Contrast targets WCAG 2.2 AA (>= 4.5:1 normal text on both bg and soft badges).
  */
 :root {
   --jr-bg: #f6f7f9;
   --jr-surface: #ffffff;
   --jr-text: #1d2330;
-  --jr-muted: #677085;
-  --jr-line: #e3e6ec;
-  --jr-brand: #2f6fed;
+  --jr-muted: #565f73;
+  --jr-line: #dde1e8;
+  --jr-brand: #2563eb;
   --jr-brand-soft: #e8efff;
   --jr-on-brand: #ffffff;
-  --jr-good: #1a8a52;
+  --jr-good: #127041;
   --jr-good-soft: #e3f5ea;
-  --jr-warn: #b26b00;
+  --jr-warn: #945400;
   --jr-warn-soft: #fff3df;
   color-scheme: light;
 }
 
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --jr-bg: #12151b;
     --jr-surface: #1a1e26;
     --jr-text: #e6e9ef;
-    --jr-muted: #98a1b3;
+    --jr-muted: #9ca5b8;
     --jr-line: #2a303b;
     --jr-brand: #6d9bff;
     --jr-brand-soft: #1e2a44;
@@ -35,6 +36,22 @@
     --jr-warn-soft: #33270f;
     color-scheme: dark;
   }
+}
+
+:root[data-theme="dark"] {
+  --jr-bg: #12151b;
+  --jr-surface: #1a1e26;
+  --jr-text: #e6e9ef;
+  --jr-muted: #9ca5b8;
+  --jr-line: #2a303b;
+  --jr-brand: #6d9bff;
+  --jr-brand-soft: #1e2a44;
+  --jr-on-brand: #0b1020;
+  --jr-good: #4cc98a;
+  --jr-good-soft: #17301f;
+  --jr-warn: #f0a640;
+  --jr-warn-soft: #33270f;
+  color-scheme: dark;
 }
 
 @theme inline {
@@ -59,4 +76,20 @@ body {
   color: var(--jr-text);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
+}
+
+:where(a, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--jr-brand);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

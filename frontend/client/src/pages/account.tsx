@@ -1,8 +1,9 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
-import { Alert, Button, Card, Field, api, type User } from '@jobradar/shared';
+import { Alert, Button, Card, Field, Toggle, api, useToast, type User } from '@jobradar/shared';
 import { AppLayout } from '../layouts';
 import { navigate } from '../router';
 import { useSession } from '../session';
+import { readAdsConsent, writeAdsConsent } from '../ads';
 
 function Section({ title, text, children }: { title: string; text?: string; children: ReactNode }) {
   return (
@@ -95,14 +96,34 @@ function DeleteAccount() {
   );
 }
 
+function AdsPreference() {
+  const toast = useToast();
+  const [allowed, setAllowed] = useState(() => readAdsConsent() === 'yes');
+  return (
+    <Toggle
+      checked={allowed}
+      onChange={(next) => {
+        writeAdsConsent(next ? 'yes' : 'no');
+        setAllowed(next);
+        toast({ text: next ? 'Đã bật quảng cáo Google (áp dụng khi tải lại trang).' : 'Đã tắt quảng cáo Google (áp dụng khi tải lại trang).', kind: 'success' });
+      }}
+      label="Cho phép quảng cáo Google ở gói Free"
+      hint="Gói Pro luôn không có quảng cáo. Thay đổi có hiệu lực trên trình duyệt này."
+    />
+  );
+}
+
 export function Account() {
-  const { user } = useSession();
+  const { user, config } = useSession();
   return (
     <AppLayout>
       <h1 className="text-2xl font-bold tracking-tight">Tài khoản</h1>
       <div className="mt-6 space-y-4">
         <Section title="Thông tin" text="Tên hiển thị trong ứng dụng."><ProfileForm /></Section>
         <Section title="Mật khẩu" text={user?.googleLinked ? 'Bạn đăng nhập được bằng Google. Có thể đặt thêm mật khẩu.' : undefined}><PasswordForm /></Section>
+        {config?.adsenseClient && (
+          <Section title="Quảng cáo" text="Bạn có thể đổi lựa chọn quảng cáo bất cứ lúc nào."><AdsPreference /></Section>
+        )}
         <Section title="Dữ liệu của bạn" text="Tải về một bản sao dữ liệu chúng tôi lưu về bạn.">
           <a href="/api/me/export" className="inline-flex rounded-lg border border-line px-4 py-2.5 text-sm font-semibold hover:border-brand">Tải dữ liệu (JSON)</a>
         </Section>

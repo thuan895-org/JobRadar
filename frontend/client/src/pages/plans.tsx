@@ -1,6 +1,6 @@
 // Plans (Free / Pro), the checkout page, and personal Telegram settings.
 import { useEffect, useState } from 'react';
-import { Alert, Button, Card, Pills, Spinner, Toggle, api, daysLeft, type User } from '@jobradar/shared';
+import { Alert, Button, Card, ConfirmDialog, Pills, Spinner, Toggle, api, daysLeft, type User } from '@jobradar/shared';
 import { AppLayout } from '../layouts';
 import { Link, navigate } from '../router';
 import { useSession } from '../session';
@@ -170,6 +170,7 @@ export function TelegramPage() {
   const [link, setLink] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [confirmUnlink, setConfirmUnlink] = useState(false);
   const load = () => api<typeof data>('/api/me/telegram').then(setData).catch((e) => setMsg({ kind: 'error', text: e.message }));
   useEffect(() => { load(); }, []);
   const pro = user?.proFeatures;
@@ -220,21 +221,7 @@ export function TelegramPage() {
                     setBusy(false);
                   }
                 }}>Lưu</Button>
-                <Button variant="danger" busy={busy} onClick={async () => {
-                  if (!confirm('Huỷ liên kết Telegram? Bot sẽ dừng gửi thông báo job mới.')) return;
-                  setBusy(true);
-                  setMsg(null);
-                  try {
-                    await api('/api/me/telegram/unlink', { body: {} });
-                    setLink(null);
-                    await Promise.all([load(), refresh()]);
-                    setMsg({ kind: 'success', text: 'Đã huỷ liên kết Telegram.' });
-                  } catch (e) {
-                    setMsg({ kind: 'error', text: (e as Error).message });
-                  } finally {
-                    setBusy(false);
-                  }
-                }}>Huỷ liên kết</Button>
+                <Button variant="danger" busy={busy} onClick={() => setConfirmUnlink(true)}>Huỷ liên kết</Button>
               </div>
             </div>
           ) : (
@@ -261,6 +248,30 @@ export function TelegramPage() {
           )}
         </Card>
       </div>
+      <ConfirmDialog
+        open={confirmUnlink}
+        title="Huỷ liên kết Telegram?"
+        message="Bot sẽ dừng gửi thông báo job mới vào Telegram của bạn. Bạn có thể liên kết lại bất cứ lúc nào."
+        confirmLabel="Huỷ liên kết"
+        busy={busy}
+        onClose={() => setConfirmUnlink(false)}
+        onConfirm={async () => {
+          setBusy(true);
+          setMsg(null);
+          try {
+            await api('/api/me/telegram/unlink', { body: {} });
+            setLink(null);
+            await Promise.all([load(), refresh()]);
+            setMsg({ kind: 'success', text: 'Đã huỷ liên kết Telegram.' });
+            setConfirmUnlink(false);
+          } catch (e) {
+            setMsg({ kind: 'error', text: (e as Error).message });
+            setConfirmUnlink(false);
+          } finally {
+            setBusy(false);
+          }
+        }}
+      />
     </AppLayout>
   );
 }

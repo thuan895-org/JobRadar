@@ -16,10 +16,14 @@ const dateVi = (iso) => (iso ? new Date(iso).toLocaleDateString('vi-VN', { day: 
 const adsenseClient = () => (/^ca-pub-\d{10,20}$/.test(process.env.ADSENSE_CLIENT ?? '') ? process.env.ADSENSE_CLIENT : '');
 
 const CSS = `
-:root{--bg:#f6f7f9;--surface:#fff;--text:#1d2330;--muted:#677085;--line:#e3e6ec;--brand:#2f6fed;--brand-soft:#e8efff;--on-brand:#fff;--good:#1a8a52;--good-soft:#e3f5ea;color-scheme:light}
-@media (prefers-color-scheme:dark){:root{--bg:#12151b;--surface:#1a1e26;--text:#e6e9ef;--muted:#98a1b3;--line:#2a303b;--brand:#6d9bff;--brand-soft:#1e2a44;--on-brand:#0b1020;--good:#4cc98a;--good-soft:#17301f;color-scheme:dark}}
+:root{--bg:#f6f7f9;--surface:#fff;--text:#1d2330;--muted:#565f73;--line:#dde1e8;--brand:#2563eb;--brand-soft:#e8efff;--on-brand:#fff;--good:#127041;--good-soft:#e3f5ea;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#12151b;--surface:#1a1e26;--text:#e6e9ef;--muted:#9ca5b8;--line:#2a303b;--brand:#6d9bff;--brand-soft:#1e2a44;--on-brand:#0b1020;--good:#4cc98a;--good-soft:#17301f;color-scheme:dark}}
 *{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--text);font:16px/1.6 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
 a{color:var(--brand)}img{max-width:100%;height:auto;border-radius:12px}
+:where(a,button):focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.skip-link{position:absolute;left:-9999px;top:12px;z-index:50;background:var(--brand);color:var(--on-brand);padding:8px 14px;border-radius:8px;font-weight:600;text-decoration:none}
+.skip-link:focus{left:12px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
 .wrap{max-width:1080px;margin:0 auto;padding:0 16px}.narrow{max-width:740px}
 header.site{border-bottom:1px solid var(--line);background:var(--surface)}header.site .wrap{display:flex;align-items:center;gap:20px;height:64px}
 .logo{display:inline-flex;align-items:center;gap:8px;font-weight:700;font-size:18px;color:var(--text);text-decoration:none}.logo i{display:grid;place-items:center;width:32px;height:32px;border-radius:8px;background:var(--brand);font-style:normal}
@@ -28,7 +32,7 @@ nav.site{display:flex;gap:18px;margin-left:auto;align-items:center;font-size:15p
 .btn.primary{background:var(--brand);border-color:var(--brand);color:var(--on-brand)}nav.site .btn{padding:8px 14px;color:var(--on-brand)}
 .hero{padding:72px 0 56px;text-align:center}.hero h1{font-size:clamp(32px,6vw,54px);line-height:1.1;letter-spacing:-.02em;margin:0 auto;max-width:820px}
 .hero p{font-size:19px;color:var(--muted);max-width:640px;margin:20px auto 0}.hero .cta{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-top:32px}.hero small{display:block;margin-top:14px;color:var(--muted)}
-section{padding:48px 0}h2.sec{font-size:30px;letter-spacing:-.01em;text-align:center;margin:0 0 32px}
+section{padding:48px 0}h1.sec,h2.sec{font-size:30px;letter-spacing:-.01em;text-align:center;margin:0 0 32px}
 .grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}
 .card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:22px}.card h3{margin:10px 0 6px;font-size:18px}.card p{margin:0;color:var(--muted);font-size:15px}.ico{font-size:28px}
 .steps{counter-reset:s}.steps .card h3::before{counter-increment:s;content:counter(s);display:inline-grid;place-items:center;width:28px;height:28px;margin-right:10px;border-radius:50%;background:var(--brand-soft);color:var(--brand);font-size:14px}
@@ -51,8 +55,9 @@ function page({ title, description, path, appUrl, body, ads, noindex = false, js
 <meta property="og:type" content="website"><meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(description)}"><meta property="og:url" content="${esc(url)}">
 ${noindex ? '<meta name="robots" content="noindex">' : ''}${jsonLd ? `<script type="application/ld+json">${JSON.stringify(jsonLd).replace(/</g, '\\u003c')}</script>` : ''}
 <style>${CSS}</style></head><body>
-<header class="site"><div class="wrap"><a class="logo" href="/"><i>📡</i>JobRadar</a>
-<nav class="site"><a href="/app/employer">Đăng tuyển</a><a href="/blog">Blog</a><a href="/#gia">Bảng giá</a><a href="/app/login">Đăng nhập</a><a class="btn primary" href="/app/signup">Dùng thử miễn phí</a></nav></div></header>
+<a class="skip-link" href="#main-content">Bỏ qua tới nội dung chính</a>
+<header class="site"><div class="wrap"><a class="logo" href="/"><i aria-hidden="true">📡</i>JobRadar</a>
+<nav class="site" aria-label="Điều hướng chính"><a href="/app/employer">Đăng tuyển</a><a href="/blog">Blog</a><a href="/#gia">Bảng giá</a><a href="/app/login">Đăng nhập</a><a class="btn primary" href="/app/signup">Dùng thử miễn phí</a></nav></div></header>
 ${body}
 <footer class="site"><div class="wrap"><span>© ${new Date().getFullYear()} JobRadar · Việc remote cho người Việt</span>
 <span><a href="/blog">Blog</a> · <a href="/app/terms">Điều khoản</a> · <a href="/app/privacy">Quyền riêng tư</a>${process.env.TELEGRAM_CHANNEL_URL ? ` · <a href="${esc(process.env.TELEGRAM_CHANNEL_URL)}" rel="noopener">Channel Telegram</a>` : ''}</span></div></footer>
@@ -62,8 +67,8 @@ ${client ? consentScript(client) : ''}
 
 /** Ads load only after the visitor says yes; the choice is kept in this browser. */
 function consentScript(client) {
-  return `<div id="consent" hidden><b>Quảng cáo trên JobRadar</b><br>Chúng tôi muốn hiển thị quảng cáo của Google để giữ gói Free miễn phí. Google có thể dùng cookie để chọn quảng cáo. Bạn đồng ý chứ? <a href="/app/privacy">Chi tiết</a>
-<div><button class="btn" id="ads-no">Không</button><button class="btn primary" id="ads-yes">Đồng ý</button></div></div>
+  return `<div id="consent" role="region" aria-label="Tuỳ chọn quảng cáo" hidden><b>Quảng cáo trên JobRadar</b><br>Chúng tôi muốn hiển thị quảng cáo của Google để giữ gói Free miễn phí. Google có thể dùng cookie để chọn quảng cáo. Bạn đồng ý chứ? <a href="/app/privacy">Chi tiết</a>
+<div><button type="button" class="btn" id="ads-no">Không</button><button type="button" class="btn primary" id="ads-yes">Đồng ý</button></div></div>
 <script>(function(){var k='jr_ads_consent',c=null;try{c=localStorage.getItem(k)}catch(e){}
 function load(){var s=document.createElement('script');s.async=true;s.crossOrigin='anonymous';s.src='https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${client}';document.head.appendChild(s);
 document.querySelectorAll('.ad').forEach(function(a){var h=a.querySelector('.house'),i=a.querySelector('ins');if(i){i.hidden=false;if(h)h.hidden=true;(window.adsbygoogle=window.adsbygoogle||[]).push({})}})}
@@ -95,16 +100,16 @@ async function landing(req, res, appUrl) {
   const { rows } = await q("SELECT COUNT(*)::int AS n FROM jobs WHERE region_ok AND first_seen >= $1", [new Date(Date.now() - 7 * 864e5).toISOString()]);
   const weekly = rows[0]?.n ?? 0;
   const ads = await showAds(req);
-  const body = `<main>
+  const body = `<main id="main-content">
 <section class="hero"><div class="wrap"><h1>Việc remote cho người Việt, tóm tắt bằng tiếng Việt</h1>
 <p>JobRadar gom job remote và freelance nhận người ở Việt Nam từ nhiều trang, xếp theo kỹ năng của bạn, tóm tắt 10 ý chính và giúp bạn soạn hồ sơ ứng tuyển.</p>
 <div class="cta"><a class="btn primary" href="/app/signup">Dùng thử miễn phí 7 ngày</a><a class="btn" href="/blog">Đọc blog</a></div>
 <small>${weekly > 0 ? `${weekly.toLocaleString('vi-VN')} job nhận người Việt trong 7 ngày qua · ` : ''}Không cần thẻ thanh toán</small></div></section>
 <section><div class="wrap"><h2 class="sec">Tại sao dùng JobRadar</h2><div class="grid">
-<div class="card"><div class="ico">🇻🇳</div><h3>Chỉ job nhận người Việt</h3><p>Lọc sẵn job giới hạn quốc gia khác. Ưu tiên khách hàng người Việt.</p></div>
-<div class="card"><div class="ico">📝</div><h3>10 ý chính bằng tiếng Việt</h3><p>Lướt nhanh ngân sách, yêu cầu, thời hạn mà không cần đọc mô tả dài.</p></div>
-<div class="card"><div class="ico">🎯</div><h3>Xếp theo kỹ năng của bạn</h3><p>Trả lời vài câu hỏi hoặc tải CV lên, danh sách tự xếp job hợp nhất lên đầu.</p></div>
-<div class="card"><div class="ico">🤝</div><h3>AI soạn, bạn bấm gửi</h3><p>Proposal, giá đề xuất, câu trả lời form. Bạn đọc lại rồi tự nộp trên trang gốc.</p></div>
+<div class="card"><div class="ico" aria-hidden="true">🇻🇳</div><h3>Chỉ job nhận người Việt</h3><p>Lọc sẵn job giới hạn quốc gia khác. Ưu tiên khách hàng người Việt.</p></div>
+<div class="card"><div class="ico" aria-hidden="true">📝</div><h3>10 ý chính bằng tiếng Việt</h3><p>Lướt nhanh ngân sách, yêu cầu, thời hạn mà không cần đọc mô tả dài.</p></div>
+<div class="card"><div class="ico" aria-hidden="true">🎯</div><h3>Xếp theo kỹ năng của bạn</h3><p>Trả lời vài câu hỏi hoặc tải CV lên, danh sách tự xếp job hợp nhất lên đầu.</p></div>
+<div class="card"><div class="ico" aria-hidden="true">🤝</div><h3>AI soạn, bạn bấm gửi</h3><p>Proposal, giá đề xuất, câu trả lời form. Bạn đọc lại rồi tự nộp trên trang gốc.</p></div>
 </div></div></section>
 <section><div class="wrap"><h2 class="sec">Bắt đầu trong 2 phút</h2><div class="grid steps">
 <div class="card"><h3>Tạo tài khoản</h3><p>Bằng email hoặc Google. Dùng thử mọi tính năng 7 ngày.</p></div>
@@ -130,7 +135,7 @@ const postCard = (p) => `<a class="card post-card" href="/blog/${esc(p.slug)}"><
 async function blogIndex(req, res, appUrl) {
   const posts = await listPosts();
   const ads = await showAds(req);
-  const body = `<main class="wrap"><section><h2 class="sec">Blog JobRadar</h2><p class="meta" style="text-align:center;margin-top:-20px">Kinh nghiệm làm remote, freelance và nhận tiền từ nước ngoài cho người Việt.</p>
+  const body = `<main id="main-content" class="wrap"><section><h1 class="sec">Blog JobRadar</h1><p class="meta" style="text-align:center;margin-top:-20px">Kinh nghiệm làm remote, freelance và nhận tiền từ nước ngoài cho người Việt.</p>
 ${posts.length ? `<div class="posts">${posts.map(postCard).join('')}</div>` : '<p class="meta" style="text-align:center">Chưa có bài viết nào.</p>'}
 <div class="narrow" style="margin:0 auto">${adSlot('blog', ads)}</div></section></main>`;
   send(res, 200, page({ title: 'Blog — JobRadar', description: 'Kinh nghiệm tìm việc remote, làm freelance và nhận tiền từ nước ngoài cho người Việt.', path: '/blog', appUrl, body, ads }), 'text/html; charset=utf-8');
@@ -144,7 +149,7 @@ async function blogPost(req, res, appUrl, slug) {
   // The ad goes after the third top-level block, never inside a fenced code block.
   const cut = Math.min(blocks.length, 3);
   const minutes = Math.max(1, Math.round(plainText(post.body).split(' ').length / 220));
-  const body = `<main class="wrap narrow"><article class="post">
+  const body = `<main id="main-content" class="wrap narrow"><article class="post">
 <div class="meta" style="margin-top:32px"><a href="/blog">← Blog</a></div>
 <h1>${esc(post.title)}</h1><div class="meta">${dateVi(post.published_at)} · ${minutes} phút đọc</div>
 <div class="body">${blocks.slice(0, cut).join('\n')}${blocks.length > cut ? adSlot('post', ads) : ''}${blocks.slice(cut).join('\n')}</div></article>
@@ -164,11 +169,11 @@ async function jobPage(req, res, appUrl, id) {
     const old = await getJobPost(id);
     if (!old || old.status !== 'closed') return notFound(res, appUrl); // pending or rejected posts do not exist publicly
     return send(res, 410, page({ title: `${old.title} — JobRadar`, description: '', path: `/viec-lam/${id}`, appUrl, noindex: true, ads: false,
-      body: `<main class="wrap narrow" style="padding:80px 16px;text-align:center"><h1>Tin này đã đóng</h1><p class="meta">${esc(old.title)} · ${esc(old.company)}</p><p><a class="btn primary" href="/app/">Xem job khác</a></p></main>` }), 'text/html; charset=utf-8');
+      body: `<main id="main-content" class="wrap narrow" style="padding:80px 16px;text-align:center"><h1>Tin này đã đóng</h1><p class="meta">${esc(old.title)} · ${esc(old.company)}</p><p><a class="btn primary" href="/app/">Xem job khác</a></p></main>` }), 'text/html; charset=utf-8');
   }
   const ads = await showAds(req);
   const skills = (post.skills ?? []).map((s) => `<span style="display:inline-block;margin:0 6px 6px 0;padding:2px 10px;border-radius:999px;background:var(--brand-soft);color:var(--brand);font-size:13px">${esc(s)}</span>`).join('');
-  const body = `<main class="wrap narrow"><article class="post">
+  const body = `<main id="main-content" class="wrap narrow"><article class="post">
 <div class="meta" style="margin-top:32px"><span style="color:var(--good);font-weight:600">✓ Tin đăng trực tiếp trên JobRadar, đã được duyệt</span></div>
 <h1>${esc(post.title)}</h1>
 <div class="meta">${post.company_url ? `<a href="${esc(post.company_url)}" rel="noopener nofollow" target="_blank">${esc(post.company)}</a>` : esc(post.company)} · ${esc(post.kind)} · Remote, nhận người ở Việt Nam${post.budget_text ? ` · <b style="color:var(--good)">${esc(post.budget_text)}</b>` : ''}</div>
@@ -196,7 +201,7 @@ ${skills ? `<div style="margin-top:16px">${skills}</div>` : ''}
 
 function notFound(res, appUrl) {
   send(res, 404, page({ title: 'Không tìm thấy — JobRadar', description: '', path: '/404', appUrl, noindex: true, ads: false,
-    body: '<main class="wrap narrow" style="padding:80px 16px;text-align:center"><h1>Không tìm thấy trang</h1><p class="meta">Trang này không tồn tại hoặc đã bị gỡ.</p><p><a class="btn primary" href="/">Về trang chủ</a></p></main>' }), 'text/html; charset=utf-8');
+    body: '<main id="main-content" class="wrap narrow" style="padding:80px 16px;text-align:center"><h1>Không tìm thấy trang</h1><p class="meta">Trang này không tồn tại hoặc đã bị gỡ.</p><p><a class="btn primary" href="/">Về trang chủ</a></p></main>' }), 'text/html; charset=utf-8');
 }
 
 /** Handles /, /blog, /blog/<slug>, /sitemap.xml, /robots.txt, /ads.txt. Returns false for anything else. */

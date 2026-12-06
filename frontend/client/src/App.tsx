@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { ErrorBoundary, Spinner } from '@jobradar/shared';
+import { ErrorBoundary, Spinner, ToastProvider } from '@jobradar/shared';
 import { navigate, safeNext, useRoute } from './router';
 import { SessionProvider, useSession } from './session';
 import { Consent, Forgot, Login, Reset, Signup, Verify } from './pages/auth';
@@ -13,6 +13,24 @@ import { Privacy, Terms } from './pages/legal';
 const PUBLIC: Record<string, () => React.JSX.Element> = { '/terms': Terms, '/privacy': Privacy, '/verify': Verify, '/reset': Reset };
 const GUEST_ONLY: Record<string, () => React.JSX.Element> = { '/login': Login, '/signup': Signup, '/forgot': Forgot };
 const PRIVATE: Record<string, () => React.JSX.Element> = { '/': FeedPage, '/account': Account, '/onboarding': Onboarding, '/profile': ProfilePage, '/pricing': PricingPage, '/checkout': CheckoutPage, '/telegram': TelegramPage, '/employer': EmployerPage, '/applications': MyApplicationsPage };
+const TITLES: Record<string, string> = {
+  '/': 'Danh sách job',
+  '/login': 'Đăng nhập',
+  '/signup': 'Đăng ký',
+  '/forgot': 'Quên mật khẩu',
+  '/reset': 'Đặt mật khẩu mới',
+  '/verify': 'Xác minh email',
+  '/terms': 'Điều khoản sử dụng',
+  '/privacy': 'Chính sách quyền riêng tư',
+  '/account': 'Tài khoản',
+  '/onboarding': 'Tạo hồ sơ',
+  '/profile': 'Hồ sơ',
+  '/pricing': 'Gói dịch vụ',
+  '/checkout': 'Thanh toán gói Pro',
+  '/telegram': 'Thông báo Telegram',
+  '/employer': 'Đăng tuyển',
+  '/applications': 'Đơn đã gửi',
+};
 
 function Redirect({ to }: { to: string }) {
   useEffect(() => navigate(to, { replace: true }), [to]);
@@ -22,6 +40,13 @@ function Redirect({ to }: { to: string }) {
 function Routes() {
   const { path, search } = useRoute();
   const { user, loading } = useSession();
+  useEffect(() => {
+    const label = user?.needsConsent ? 'Đồng ý điều khoản'
+      : path.startsWith('/jobs/') ? 'Chi tiết việc làm'
+      : path.startsWith('/employer/') ? 'Ứng viên'
+      : TITLES[path] ?? 'Ứng dụng';
+    document.title = `${label} — JobRadar`;
+  }, [path, user?.needsConsent]);
   if (PUBLIC[path]) { const Page = PUBLIC[path]; return <Page />; }
   if (loading) return <div className="grid min-h-screen place-items-center text-brand"><Spinner /></div>;
   if (GUEST_ONLY[path]) { const Page = GUEST_ONLY[path]; return user ? <Redirect to={safeNext(search.get('next'))} /> : <Page />; }
@@ -41,9 +66,11 @@ function Routes() {
 export default function App() {
   return (
     <ErrorBoundary>
-      <SessionProvider>
-        <Routes />
-      </SessionProvider>
+      <ToastProvider>
+        <SessionProvider>
+          <Routes />
+        </SessionProvider>
+      </ToastProvider>
     </ErrorBoundary>
   );
 }

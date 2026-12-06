@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Logo, daysLeft } from '@jobradar/shared';
+import { Logo, SkipLink, ThemeToggle, daysLeft } from '@jobradar/shared';
 import { Link, navigate, useRoute } from './router';
 import { useSession } from './session';
 import { PlanBadge } from './pages/plans';
@@ -14,6 +14,7 @@ const POINTS = [
 export function AuthLayout({ title, subtitle, children }: { title: string; subtitle?: ReactNode; children: ReactNode }) {
   return (
     <div className="grid min-h-screen lg:grid-cols-[1fr_minmax(440px,520px)]">
+      <SkipLink />
       <aside className="relative hidden overflow-hidden bg-brand p-12 text-on-brand lg:flex lg:flex-col lg:justify-between">
         <div aria-hidden="true" className="absolute -top-24 -right-24 size-96 rounded-full bg-white/10" />
         <div aria-hidden="true" className="absolute -bottom-32 -left-20 size-[28rem] rounded-full bg-white/5" />
@@ -31,8 +32,11 @@ export function AuthLayout({ title, subtitle, children }: { title: string; subti
         </div>
         <p className="relative text-sm opacity-75">Miễn phí tuần đầu cho mọi tính năng.</p>
       </aside>
-      <main className="flex flex-col px-5 py-8 sm:px-10">
-        <Link to="/" className="lg:hidden"><Logo /></Link>
+      <main id="main-content" className="flex flex-col px-5 py-8 sm:px-10">
+        <div className="flex items-center justify-between">
+          <Link to="/" className="lg:hidden"><Logo /></Link>
+          <div className="ml-auto"><ThemeToggle /></div>
+        </div>
         <div className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center py-10">
           <h1 className="text-2xl font-bold tracking-tight">{title}</h1>
           {subtitle && <p className="mt-2 text-sm text-muted">{subtitle}</p>}
@@ -73,17 +77,19 @@ export function AppLayout({ children }: { children: ReactNode }) {
   const planNote = !user ? '' : user.plan === 'pro' ? 'Gói Pro' : user.plan === 'trial' ? `Dùng thử · còn ${daysLeft(user.trialEndsAt)} ngày` : 'Gói Free';
   return (
     <div className="min-h-screen">
+      <SkipLink />
       <header className="sticky top-0 z-10 border-b border-line bg-surface/90 backdrop-blur">
         <div className="mx-auto flex max-w-5xl items-center gap-2 px-4 py-3 sm:gap-6">
           <Link to="/"><Logo /></Link>
-          <nav className="flex gap-0.5 text-sm font-medium whitespace-nowrap sm:gap-1">
+          <nav aria-label="Điều hướng chính" className="flex gap-0.5 text-sm font-medium whitespace-nowrap sm:gap-1">
             <Link to="/" className={navCls(path === '/' || path.startsWith('/jobs/'))}>Job</Link>
             <Link to="/profile" className={navCls(path === '/profile' || path === '/onboarding')}>Hồ sơ</Link>
             <Link to="/employer" className={`hidden sm:inline ${navCls(path === '/employer' || path.startsWith('/employer/'))}`}>Đăng tuyển</Link>
             {user?.role === 'admin' && <a href="/admin/" className="rounded-md px-2 py-1.5 text-muted hover:bg-bg hover:text-text sm:px-3">Admin</a>}
           </nav>
-          <div ref={menuRef} className="relative ml-auto flex items-center gap-3">
+          <div ref={menuRef} className="relative ml-auto flex items-center gap-2 sm:gap-3">
             {user && <PlanBadge user={user} />}
+            <ThemeToggle />
             <button onClick={() => setOpen((v) => !v)} aria-expanded={open} aria-haspopup="menu" aria-label="Menu tài khoản"
               className="grid size-9 place-items-center rounded-full bg-brand-soft font-semibold text-brand hover:ring-2 hover:ring-brand/30">
               {initial}
@@ -107,7 +113,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
           </div>
         </div>
       </header>
-      <main className="mx-auto max-w-5xl px-4 py-8">{children}</main>
+      <main id="main-content" className="mx-auto max-w-5xl px-4 py-8">{children}</main>
     </div>
   );
 }
@@ -116,16 +122,20 @@ export function AppLayout({ children }: { children: ReactNode }) {
 export function DocLayout({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-screen">
+      <SkipLink />
       <header className="border-b border-line bg-surface">
         <div className="mx-auto flex max-w-3xl items-center justify-between px-4 py-3">
           <Link to="/"><Logo /></Link>
-          <nav className="flex gap-4 text-sm text-muted">
-            <Link to="/terms" className="hover:text-text">Điều khoản</Link>
-            <Link to="/privacy" className="hover:text-text">Quyền riêng tư</Link>
-          </nav>
+          <div className="flex items-center gap-4">
+            <nav aria-label="Tài liệu pháp lý" className="flex gap-4 text-sm text-muted">
+              <Link to="/terms" className="hover:text-text">Điều khoản</Link>
+              <Link to="/privacy" className="hover:text-text">Quyền riêng tư</Link>
+            </nav>
+            <ThemeToggle />
+          </div>
         </div>
       </header>
-      <article className="doc mx-auto max-w-3xl px-4 py-10">{children}</article>
+      <main id="main-content"><article className="doc mx-auto max-w-3xl px-4 py-10">{children}</article></main>
     </div>
   );
 }

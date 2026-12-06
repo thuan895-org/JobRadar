@@ -1,6 +1,6 @@
 // The "apply kit": everything the AI drafted for one job, each part with a Copy button.
 // The user reads, edits and sends it themselves; JobRadar never applies on their behalf.
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Alert, Button, Spinner, api } from '@jobradar/shared';
 
 export type Kit = {
@@ -58,6 +58,7 @@ const bullets = (items: string[]) => <ul className="list-disc space-y-1 pl-5">{i
 
 export function KitDialog({ job, onClose, onSaved }: { job: { id: string; title: string; url: string } | null; onClose: () => void; onSaved: (id: string) => void }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
   const abortRef = useRef<AbortController | null>(null);
   const seqRef = useRef(0);
   const [kit, setKit] = useState<Kit | null>(null);
@@ -98,12 +99,13 @@ export function KitDialog({ job, onClose, onSaved }: { job: { id: string; title:
 
   const b = kit?.bid ?? {};
   return (
-    <dialog ref={ref} onClose={() => { abortRef.current?.abort(); onClose(); }}
+    <dialog ref={ref} aria-labelledby={titleId} onClose={() => { abortRef.current?.abort(); onClose(); }}
+      onClick={(e) => { if (e.target === ref.current) ref.current.close(); }}
       className="m-auto max-h-[calc(100vh-2rem)] w-[min(780px,calc(100vw-1.5rem))] rounded-2xl border border-line bg-surface p-0 text-text backdrop:bg-black/50">
       <div className="sticky top-0 z-10 flex items-start gap-3 border-b border-line bg-surface px-5 py-4">
         <div className="min-w-0 flex-1">
           <div className="text-xs font-semibold tracking-wide text-brand uppercase">Chuẩn bị apply</div>
-          <h2 className="mt-0.5 truncate text-lg font-semibold">{job?.title}</h2>
+          <h2 id={titleId} className="mt-0.5 truncate text-lg font-semibold">{job?.title}</h2>
         </div>
         <Button onClick={() => job && void load(job, true)} disabled={busy || !job}>↻ Viết lại</Button>
         <Button onClick={() => ref.current?.close()}>Đóng</Button>

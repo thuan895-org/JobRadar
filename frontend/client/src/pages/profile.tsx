@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type DragEvent } from 'react';
-import { Alert, Button, Card, Field, Pills, Spinner, TagInput, TextArea, Toggle, api, ApiError } from '@jobradar/shared';
+import { Alert, Button, Card, ConfirmDialog, Field, Pills, Spinner, TagInput, TextArea, Toggle, api, ApiError } from '@jobradar/shared';
 import { AppLayout } from '../layouts';
 import { Link, navigate } from '../router';
 
@@ -304,6 +304,7 @@ export function ProfilePage() {
   const [saved, setSaved] = useState(false);
   const [cvBusy, setCvBusy] = useState(false);
   const [cvError, setCvError] = useState('');
+  const [confirmRemoveCv, setConfirmRemoveCv] = useState(false);
   if (error) return <AppLayout><Alert kind="error">{error}</Alert></AppLayout>;
   if (!data) return <AppLayout><div className="py-20 text-center text-brand"><Spinner /></div></AppLayout>;
   const cv = data.profile;
@@ -327,25 +328,35 @@ export function ProfilePage() {
           {cv.cv_name && (
             <div className="flex gap-2">
               <a href="/api/profile/cv" className="rounded-lg border border-line px-3.5 py-2 text-sm font-semibold hover:border-brand">Tải về</a>
-              <Button variant="danger" busy={cvBusy} onClick={async () => {
-                if (!confirm('Xoá CV đã tải lên? (Hồ sơ kỹ năng vẫn được giữ nguyên)')) return;
-                setCvBusy(true);
-                setCvError('');
-                try {
-                  await api('/api/profile/cv/remove', { body: {} });
-                  await reload();
-                } catch (e) {
-                  setCvError((e as Error).message);
-                } finally {
-                  setCvBusy(false);
-                }
-              }}>Xoá CV</Button>
+              <Button variant="danger" busy={cvBusy} onClick={() => setConfirmRemoveCv(true)}>Xoá CV</Button>
             </div>
           )}
         </Card>
         <ProfileForm initial={data.profile} catalog={data.catalog} submitLabel="Lưu hồ sơ"
           onSaved={() => { setSaved(true); window.scrollTo(0, 0); reload(); }} />
       </div>
+      <ConfirmDialog
+        open={confirmRemoveCv}
+        title="Xoá CV đã tải lên?"
+        message="Tệp CV sẽ bị xoá khỏi tài khoản của bạn. Hồ sơ kỹ năng vẫn được giữ nguyên."
+        confirmLabel="Xoá CV"
+        busy={cvBusy}
+        onClose={() => setConfirmRemoveCv(false)}
+        onConfirm={async () => {
+          setCvBusy(true);
+          setCvError('');
+          try {
+            await api('/api/profile/cv/remove', { body: {} });
+            await reload();
+            setConfirmRemoveCv(false);
+          } catch (e) {
+            setCvError((e as Error).message);
+            setConfirmRemoveCv(false);
+          } finally {
+            setCvBusy(false);
+          }
+        }}
+      />
     </AppLayout>
   );
 }

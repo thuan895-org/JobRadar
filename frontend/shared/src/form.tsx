@@ -1,19 +1,29 @@
 // Form controls for longer forms (profile, onboarding).
 import { useId, useState, type KeyboardEvent, type TextareaHTMLAttributes } from 'react';
 
-/** Pick one (or several, with `multiple`) of a few options, shown as pill buttons. */
-export function Pills<T extends string>({ options, value, onChange, multiple = false, label }: {
+type SinglePillsProps<T extends string> = {
   options: { value: T; label: string }[];
-  value: T | T[] | null;
-  onChange: (v: any) => void;
-  multiple?: boolean;
+  value: T | null;
+  onChange: (v: T) => void;
+  multiple?: false;
   label?: string;
-}) {
-  const selected = (v: T) => (multiple ? (value as T[] ?? []).includes(v) : value === v);
+};
+type MultiPillsProps<T extends string> = {
+  options: { value: T; label: string }[];
+  value: T[];
+  onChange: (v: T[]) => void;
+  multiple: true;
+  label?: string;
+};
+
+/** Pick one (or several, with `multiple`) of a few options, shown as pill buttons. */
+export function Pills<T extends string>(props: SinglePillsProps<T> | MultiPillsProps<T>) {
+  const { options, label } = props;
+  const selected = (v: T) => (props.multiple ? props.value.includes(v) : props.value === v);
   const toggle = (v: T) => {
-    if (!multiple) return onChange(v);
-    const list = (value as T[]) ?? [];
-    onChange(list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
+    if (!props.multiple) return props.onChange(v);
+    const list = props.value;
+    props.onChange(list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
   };
   return (
     <div role="group" aria-label={label} className="flex flex-wrap gap-2">
@@ -40,7 +50,8 @@ export function TagInput({ value, onChange, placeholder, label, hint }: {
   const id = useId();
   const [draft, setDraft] = useState('');
   const add = (raw: string) => {
-    const terms = raw.split(',').map((t) => t.trim().toLowerCase()).filter((t) => t && t.length <= 60 && !value.includes(t));
+    const terms = [...new Set(raw.split(',').map((t) => t.trim().toLowerCase()))]
+      .filter((t) => t && t.length <= 60 && !value.includes(t));
     if (terms.length) onChange([...value, ...terms]);
     setDraft('');
   };
@@ -57,9 +68,9 @@ export function TagInput({ value, onChange, placeholder, label, hint }: {
       <label htmlFor={id} className="mb-1.5 block text-sm font-medium">{label}</label>
       <div className="flex flex-wrap items-center gap-2 rounded-lg border border-line bg-surface px-2.5 py-2 focus-within:border-brand focus-within:ring-3 focus-within:ring-brand/20">
         {value.map((t) => (
-          <span key={t} className="inline-flex items-center gap-1 rounded-md bg-brand-soft px-2 py-1 text-sm text-brand">
+          <span key={t} className="inline-flex items-center gap-0.5 rounded-md bg-brand-soft py-0.5 pr-1 pl-2 text-sm text-brand">
             {t}
-            <button type="button" aria-label={`Bỏ ${t}`} onClick={() => onChange(value.filter((x) => x !== t))} className="text-brand/70 hover:text-brand">×</button>
+            <button type="button" aria-label={`Bỏ ${t}`} onClick={() => onChange(value.filter((x) => x !== t))} className="grid size-6 place-items-center rounded text-brand/80 hover:bg-brand/15 hover:text-brand">×</button>
           </span>
         ))}
         <input id={id} value={draft} placeholder={value.length ? '' : placeholder} onChange={(e) => setDraft(e.target.value)} onKeyDown={onKey}
@@ -70,15 +81,25 @@ export function TagInput({ value, onChange, placeholder, label, hint }: {
   );
 }
 
-export function TextArea({ label, hint, ...props }: TextareaHTMLAttributes<HTMLTextAreaElement> & { label: string; hint?: string }) {
+export function TextArea({ label, hint, showCount = false, value, maxLength, minLength, ...props }: TextareaHTMLAttributes<HTMLTextAreaElement> & { label: string; hint?: string; showCount?: boolean }) {
   const id = useId();
+  const len = typeof value === 'string' ? value.length : 0;
   return (
     <label htmlFor={id} className="block">
       <span className="mb-1.5 block text-sm font-medium">{label}</span>
-      <textarea id={id} rows={4}
+      <textarea id={id} rows={4} value={value} maxLength={maxLength} minLength={minLength}
         className="w-full rounded-lg border border-line bg-surface px-3.5 py-2.5 text-[15px] leading-relaxed placeholder:text-muted/70 focus:border-brand focus:outline-none focus:ring-3 focus:ring-brand/20"
         {...props} />
-      {hint && <span className="mt-1 block text-xs text-muted">{hint}</span>}
+      {(hint || (showCount && (maxLength || minLength))) && (
+        <span className="mt-1 flex items-center justify-between gap-2 text-xs text-muted">
+          <span>{hint ?? ''}</span>
+          {showCount && (maxLength || minLength) && (
+            <span className={minLength && len > 0 && len < minLength ? 'text-warn' : ''}>
+              {len}{maxLength ? `/${maxLength}` : ''}{minLength && len < minLength ? ` (tối thiểu ${minLength})` : ''}
+            </span>
+          )}
+        </span>
+      )}
     </label>
   );
 }

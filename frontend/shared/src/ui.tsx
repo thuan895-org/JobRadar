@@ -1,4 +1,4 @@
-import { Component, useId, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from 'react';
+import { Component, useId, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from 'react';
 
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'ghost' | 'danger'; busy?: boolean; block?: boolean };
 
@@ -26,19 +26,52 @@ export function Spinner() {
 
 type FieldProps = InputHTMLAttributes<HTMLInputElement> & { label: string; hint?: string };
 
-export function Field({ label, hint, className = '', ...props }: FieldProps) {
+export function Field({ label, hint, className = '', type, ...props }: FieldProps) {
   const id = useId();
+  const [shown, setShown] = useState(false);
+  const isPassword = type === 'password';
   return (
-    <label htmlFor={id} className={`block ${className}`}>
-      <span className="mb-1.5 block text-sm font-medium">{label}</span>
-      <input
-        id={id}
-        className="w-full rounded-lg border border-line bg-surface px-3.5 py-2.5 text-[15px] text-text placeholder:text-muted/70 focus:border-brand focus:outline-none focus:ring-3 focus:ring-brand/20"
-        {...props}
-      />
+    <div className={className}>
+      <label htmlFor={id} className="mb-1.5 block text-sm font-medium">{label}</label>
+      <div className="relative">
+        <input
+          id={id}
+          type={isPassword && shown ? 'text' : type}
+          className={`w-full rounded-lg border border-line bg-surface px-3.5 py-2.5 text-[15px] text-text placeholder:text-muted/70 focus:border-brand focus:outline-none focus:ring-3 focus:ring-brand/20 ${isPassword ? 'pr-16' : ''}`}
+          {...props}
+        />
+        {isPassword && (
+          <button
+            type="button"
+            aria-label={shown ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+            aria-pressed={shown}
+            onClick={() => setShown((v) => !v)}
+            className="absolute top-1/2 right-2 -translate-y-1/2 rounded-md px-2 py-1 text-xs font-semibold text-muted hover:bg-bg hover:text-text"
+          >
+            {shown ? 'Ẩn' : 'Hiện'}
+          </button>
+        )}
+      </div>
       {hint && <span className="mt-1 block text-xs text-muted">{hint}</span>}
-    </label>
+    </div>
   );
+}
+
+/** Keyboard skip link: hidden until focused via Tab. */
+export function SkipLink({ href = '#main-content' }: { href?: string }) {
+  return (
+    <a
+      href={href}
+      className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-brand focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-on-brand focus:shadow-lg"
+    >
+      Bỏ qua tới nội dung chính
+    </a>
+  );
+}
+
+/** Content placeholder while loading lists or cards. */
+export function Skeleton({ className = '' }: { className?: string }) {
+  return <div aria-hidden="true" className={`animate-pulse rounded-lg bg-line/70 ${className}`} />;
 }
 
 export function Alert({ kind = 'info', children }: { kind?: 'info' | 'error' | 'success'; children: ReactNode }) {

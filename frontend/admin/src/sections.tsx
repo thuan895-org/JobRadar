@@ -1,6 +1,6 @@
 // Admin pages: job reports, job sources, AI usage, payments.
 import { useEffect, useState, type ReactNode } from 'react';
-import { Alert, Button, Card, Spinner, api } from '@jobradar/shared';
+import { Alert, Button, Card, ConfirmDialog, PromptDialog, Spinner, api, useToast } from '@jobradar/shared';
 
 const fmt = (iso: string | null) => (iso ? new Date(iso).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' }) : '—');
 const num = (n: number | null | undefined) => (n ?? 0).toLocaleString('vi-VN');
@@ -38,15 +38,26 @@ type Report = { id: string; job_id: string; title: string; url: string; source: 
 const KIND: Record<string, string> = { scam: '⚠️ Lừa đảo', expired: '⌛ Hết hạn / link hỏng', wrong: '✏️ Sai thông tin', verify: '🔍 Nhờ kiểm tra' };
 
 export function Reports() {
+  const toast = useToast();
   const [status, setStatus] = useState('open');
   const { data, error, reload } = useData<{ reports: Report[] }>(`/api/admin/reports?status=${status}`);
   const [busy, setBusy] = useState('');
-  const act = async (r: Report, action: string) => {
-    if (action === 'scam' && !confirm(`Đánh dấu lừa đảo: "${r.title}"?\nJob sẽ bị ẩn khỏi danh sách và thông báo của mọi người.`)) return;
+  const [confirmScam, setConfirmScam] = useState<Report | null>(null);
+  const runAct = async (r: Report, action: string) => {
     setBusy(r.id + action);
-    await api(`/api/admin/reports/${encodeURIComponent(r.id)}/resolve`, { body: { action } }).catch((e) => alert(e.message));
-    setBusy('');
-    reload();
+    try {
+      await api(`/api/admin/reports/${encodeURIComponent(r.id)}/resolve`, { body: { action } });
+      toast({ text: 'Đã cập nhật báo cáo.', kind: 'success' });
+      reload();
+    } catch (e) {
+      toast({ text: (e as Error).message, kind: 'error' });
+    } finally {
+      setBusy('');
+    }
+  };
+  const act = (r: Report, action: string) => {
+    if (action === 'scam') return setConfirmScam(r);
+    void runAct(r, action);
   };
   return (
     <div className="space-y-4">
@@ -89,6 +100,19 @@ export function Reports() {
           ))}
         </div>
       )}
+      <ConfirmDialog
+        open={Boolean(confirmScam)}
+        title="Đánh dấu job lừa đảo?"
+        message={confirmScam ? `"${confirmScam.title}" sẽ bị ẩn khỏi danh sách Mới, Telegram và channel của mọi người.` : ''}
+        confirmLabel="Đánh dấu lừa đảo"
+        busy={Boolean(confirmScam && busy === confirmScam.id + 'scam')}
+        onClose={() => setConfirmScam(null)}
+        onConfirm={async () => {
+          if (!confirmScam) return;
+          await runAct(confirmScam, 'scam');
+          setConfirmScam(null);
+        }}
+      />
     </div>
   );
 }
@@ -256,7 +280,10 @@ function Editor({ id, onDone }: { id: string | null; onDone: () => void }) {
 }
 
 export function Blog() {
+  const toast = useToast();
   const [editing, setEditing] = useState<string | null | undefined>(undefined); // undefined = list, null = new post
+  const [deleting, setDeleting] = useState<PostRow | null>(null);
+  const [delBusy, setDelBusy] = useState(false);
   const { data, error, reload } = useData<{ posts: PostRow[] }>('/api/admin/posts');
   if (editing !== undefined) return <Editor id={editing} onDone={() => { setEditing(undefined); reload(); }} />;
   if (!data) return <Loading error={error} />;
@@ -272,11 +299,34 @@ export function Blog() {
             <td className="px-4 py-3 text-muted">{fmt(p.updated_at)}</td>
             <td className="px-4 py-3 text-right whitespace-nowrap">
               {p.status === 'published' && <a href={`/blog/${p.slug}`} target="_blank" rel="noopener" className="mr-3 text-sm text-brand">Xem ↗</a>}
-              <button onClick={async () => { if (confirm(`Xoá vĩnh viễn "${p.title}"?`)) { await api(`/api/admin/posts/${encodeURIComponent(p.id)}/remove`, { body: {} }); reload(); } }} className="text-sm text-warn">Xoá</button>
+              <button onClick={() => setDeleting(p)} className="text-sm text-warn hover:underline">Xoá</button>
             </td>
           </tr>
         ))}
       </Table>
+      <ConfirmDialog
+        open={Boolean(deleting)}
+        title="Xoá bài viết?"
+        message={deleting ? `Xoá vĩnh viễn "${deleting.title}"? Hành động này không thể hoàn tác.` : ''}
+        confirmLabel="Xoá vĩnh viễn"
+        busy={delBusy}
+        onClose={() => setDeleting(null)}
+        onConfirm={async () => {
+          if (!deleting) return;
+          setDelBusy(true);
+          try {
+            await api(`/api/admin/posts/${encodeURIComponent(deleting.id)}/remove`, { body: {} });
+            toast({ text: 'Đã xoá bài viết.', kind: 'success' });
+            setDeleting(null);
+            reload();
+          } catch (e) {
+            toast({ text: (e as Error).message, kind: 'error' });
+            setDeleting(null);
+          } finally {
+            setDelBusy(false);
+          }
+        }}
+      />
     </div>
   );
 }
@@ -287,19 +337,29 @@ type JobPost = { id: string; title: string; company: string; companyUrl: string;
   applyMode: string; applyUrl: string | null; status: string; createdAt: string; expiresAt: string | null; employerEmail: string; rejectReason: string | null };
 
 export function JobPosts() {
+  const toast = useToast();
   const [status, setStatus] = useState('pending');
   const { data, error, reload } = useData<{ posts: JobPost[] }>(`/api/admin/job-posts?status=${status}`);
   const [open, setOpen] = useState<string | null>(null);
-  const act = async (p: JobPost, action: 'approve' | 'reject' | 'close') => {
-    let body: object = {};
-    if (action === 'reject') {
-      const reason = prompt('Lý do từ chối (nhà tuyển dụng sẽ thấy để sửa):');
-      if (!reason) return;
-      body = { reason };
+  const [busy, setBusy] = useState('');
+  const [rejecting, setRejecting] = useState<JobPost | null>(null);
+  const [closing, setClosing] = useState<JobPost | null>(null);
+  const runAct = async (p: JobPost, action: 'approve' | 'reject' | 'close', body: object = {}) => {
+    setBusy(p.id + action);
+    try {
+      await api(`/api/admin/job-posts/${p.id}/${action}`, { body });
+      toast({ text: action === 'approve' ? 'Đã duyệt tin.' : action === 'reject' ? 'Đã từ chối tin.' : 'Đã đóng tin.', kind: 'success' });
+      reload();
+    } catch (e) {
+      toast({ text: (e as Error).message, kind: 'error' });
+    } finally {
+      setBusy('');
     }
-    if (action === 'close' && !confirm(`Đóng tin "${p.title}"?`)) return;
-    await api(`/api/admin/job-posts/${p.id}/${action}`, { body }).catch((e) => alert(e.message));
-    reload();
+  };
+  const act = (p: JobPost, action: 'approve' | 'reject' | 'close') => {
+    if (action === 'reject') return setRejecting(p);
+    if (action === 'close') return setClosing(p);
+    void runAct(p, 'approve');
   };
   return (
     <div className="space-y-4">
@@ -319,7 +379,7 @@ export function JobPosts() {
               {p.rejectReason && <div className="mt-1 text-xs text-warn">Đã từ chối: {p.rejectReason}</div>}
             </div>
             <div className="flex flex-wrap gap-2">
-              {p.status === 'pending' && <><Button variant="primary" onClick={() => act(p, 'approve')}>Duyệt</Button><Button variant="danger" onClick={() => act(p, 'reject')}>Từ chối</Button></>}
+              {p.status === 'pending' && <><Button variant="primary" busy={busy === p.id + 'approve'} onClick={() => act(p, 'approve')}>Duyệt</Button><Button variant="danger" onClick={() => act(p, 'reject')}>Từ chối</Button></>}
               {p.status === 'approved' && <><a href={`/viec-lam/${p.id}`} target="_blank" rel="noopener" className="rounded-lg border border-line px-3.5 py-2 text-sm font-semibold">Xem ↗</a><Button variant="danger" onClick={() => act(p, 'close')}>Đóng</Button></>}
             </div>
           </div>
@@ -328,6 +388,33 @@ export function JobPosts() {
           {open === p.id && <p className="mt-2 rounded-lg bg-bg px-3 py-2 text-sm whitespace-pre-wrap">{p.description}</p>}
         </Card>
       ))}
+      <PromptDialog
+        open={Boolean(rejecting)}
+        title="Từ chối tin tuyển dụng"
+        label={rejecting ? `Lý do từ chối "${rejecting.title}" (nhà tuyển dụng sẽ thấy để sửa)` : 'Lý do từ chối'}
+        placeholder="Ví dụ: Mô tả công việc chưa rõ yêu cầu, hoặc link ứng tuyển không hợp lệ…"
+        confirmLabel="Từ chối tin"
+        busy={Boolean(rejecting && busy === rejecting.id + 'reject')}
+        onClose={() => setRejecting(null)}
+        onSubmit={async (reason) => {
+          if (!rejecting) return;
+          await runAct(rejecting, 'reject', { reason });
+          setRejecting(null);
+        }}
+      />
+      <ConfirmDialog
+        open={Boolean(closing)}
+        title="Đóng tin tuyển dụng?"
+        message={closing ? `Đóng tin "${closing.title}"? Tin sẽ ngừng hiển thị trong danh sách Mới.` : ''}
+        confirmLabel="Đóng tin"
+        busy={Boolean(closing && busy === closing.id + 'close')}
+        onClose={() => setClosing(null)}
+        onConfirm={async () => {
+          if (!closing) return;
+          await runAct(closing, 'close');
+          setClosing(null);
+        }}
+      />
     </div>
   );
 }
