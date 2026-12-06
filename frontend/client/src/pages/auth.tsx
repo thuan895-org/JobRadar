@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Alert, Button, Field, GoogleIcon, api, type User } from '@jobradar/shared';
+import { Alert, Button, Field, GoogleIcon, api, apiUrl, type User } from '@jobradar/shared';
 import { AuthLayout } from '../layouts';
 import { Link, navigate, safeNext, useRoute } from '../router';
 import { useSession } from '../session';
@@ -14,7 +14,7 @@ function GoogleButton({ label }: { label: string }) {
   if (!config?.googleEnabled) return null;
   return (
     <>
-      <a href="/api/auth/google/start"
+      <a href={apiUrl('/api/auth/google/start')}
         className="flex w-full items-center justify-center gap-3 rounded-lg border border-line bg-surface px-4 py-2.5 text-sm font-semibold hover:border-brand">
         <GoogleIcon /> {label}
       </a>

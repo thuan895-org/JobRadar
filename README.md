@@ -173,6 +173,10 @@ Endpoint trả lời ngay (`202`) rồi quét ở nền, nên cron không bị q
 
 Lưu ý: số giờ chạy miễn phí của Render tính chung cho cả tài khoản. Nếu bạn còn web service miễn phí khác, đừng cài cron dày hơn mức cần để giữ server thức suốt ngày.
 
+### 4. Tách BE–FE trên domain riêng (Cloudflare Pages + R2 + Docker/Render + GitHub Actions Scanner)
+
+JobRadar hỗ trợ sẵn kiến trúc **PA2 Cloud-Agnostic** (tách `app.<domain>`, `admin.<domain>` lên Cloudflare Pages 0đ, `api.<domain>` thuần API bằng Node/Docker, CV trên Cloudflare R2, scanner tách riêng trong `.github/workflows/scan.yml`, và worker giữ ấm `infra/cf-keepalive/`). Xem hướng dẫn cấu hình đầy đủ tại [docs/INFRASTRUCTURE-PA2.md](docs/INFRASTRUCTURE-PA2.md).
+
 ### Dọn dữ liệu
 
 Sau mỗi lượt quét, job ở tab Mới / Đã ẩn mà không nguồn nào còn đăng trong `retentionDays` ngày (mặc định 60, trong `server/config.json`) sẽ bị xoá để database không vượt gói miễn phí; đồng thời server cũng dọn các `sessions` hết hạn, `user_tokens` đã dùng/hết hạn, `daily_usage` cũ hơn 7 ngày và `ai_usage` cũ hơn 90 ngày. Job đã **Lưu** hoặc **Đã nộp** được giữ lại cùng kết quả AI.
@@ -232,6 +236,9 @@ server/                    API, quét job, AI, Telegram (Node.js, Postgres)
   test/                    bài kiểm tra (npm test), PGlite và các dịch vụ giả
 frontend/
   shared/                  màu sắc (sáng/tối) và component dùng chung
-  client/                  ứng dụng cho người dùng, chạy ở /app/ (React + Vite + Tailwind)
-  admin/                   trang quản trị, chạy ở /admin/
+  client/                  ứng dụng cho người dùng, chạy ở /app/ hoặc subdomain riêng (React + Vite + Tailwind)
+  admin/                   trang quản trị, chạy ở /admin/ hoặc subdomain riêng
+infra/cf-keepalive/        Cloudflare Worker Cron giữ ấm API và (tuỳ chọn) kích hoạt scan
+docs/INFRASTRUCTURE-PA2.md hướng dẫn triển khai tách BE–FE (Pages, R2, Docker, GH Actions, Resend)
+Dockerfile                 ảnh container Node 22 chuẩn để deploy trên Render/Fly.io/VPS
 ```

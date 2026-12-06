@@ -4,13 +4,28 @@ import { gzipSync } from 'node:zlib';
 
 const COMPRESSIBLE = /^(application\/(json|xml|javascript)|text\/)/i;
 
+function mergeVary(...values) {
+  const seen = new Map();
+  for (const v of values) {
+    for (const part of String(v ?? '').split(',')) {
+      const t = part.trim();
+      if (t && !seen.has(t.toLowerCase())) seen.set(t.toLowerCase(), t);
+    }
+  }
+  return [...seen.values()].join(', ');
+}
+
 export function send(res, code, body, type = 'application/json; charset=utf-8', headers = {}) {
   const payload = type.startsWith('application/json') ? JSON.stringify(body) : body;
+  const existingVary = typeof res.getHeader === 'function' ? res.getHeader('Vary') : '';
+  const extraVary = headers.Vary ?? headers.vary ?? '';
   if (res._acceptsGzip && typeof payload === 'string' && COMPRESSIBLE.test(type) && !headers['Content-Encoding'] && Buffer.byteLength(payload) >= 1024) {
-    res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store', 'Content-Encoding': 'gzip', Vary: 'Accept-Encoding', ...headers });
+    const vary = mergeVary(existingVary, extraVary, 'Accept-Encoding');
+    res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store', 'Content-Encoding': 'gzip', ...headers, Vary: vary });
     return res.end(gzipSync(payload));
   }
-  res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store', ...headers });
+  const vary = mergeVary(existingVary, extraVary);
+  res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store', ...headers, ...(vary ? { Vary: vary } : {}) });
   res.end(payload);
 }
 
@@ -59,9 +74,78 @@ export function getCookie(req, name) {
   return m ? decodeURIComponent(m[1]) : null;
 }
 
+const VALID_COOKIE_DOMAIN = /^\.?[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/i;
+
+/** Returns a validated COOKIE_DOMAIN (e.g. ".jobradar.vn") or "" when unset/invalid. */
+export function cookieDomain() {
+  const raw = String(process.env.COOKIE_DOMAIN ?? '').trim();
+  if (!raw || raw.length > 253 || !VALID_COOKIE_DOMAIN.test(raw)) return '';
+  return raw.toLowerCase();
+}
+
 export function cookie(req, name, value, maxAgeSeconds) {
   const https = req.headers['x-forwarded-proto'] === 'https';
-  return `${name}=${encodeURIComponent(value)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSeconds}${https ? '; Secure' : ''}`;
+  const dom = cookieDomain();
+  return `${name}=${encodeURIComponent(value)}; Path=/;${dom ? ` Domain=${dom};` : ''} HttpOnly; SameSite=Lax; Max-Age=${maxAgeSeconds}${https ? '; Secure' : ''}`;
+}
+
+let cachedOriginsRaw = null;
+let cachedOriginsSet = new Set();
+
+/** Explicit CORS origin whitelist from ALLOWED_ORIGINS (comma-separated). Never accepts "*". */
+export function allowedOrigins() {
+  const raw = String(process.env.ALLOWED_ORIGINS ?? '');
+  if (raw === cachedOriginsRaw) return cachedOriginsSet;
+  const set = new Set();
+  for (const entry of raw.split(',')) {
+    const trimmed = entry.trim();
+    if (!trimmed || trimmed === '*') continue;
+    try {
+      const u = new URL(trimmed);
+      if (u.protocol === 'http:' || u.protocol === 'https:') set.add(u.origin.toLowerCase());
+    } catch { /* ignore invalid entry */ }
+  }
+  cachedOriginsRaw = raw;
+  cachedOriginsSet = set;
+  return set;
+}
+
+export function isOriginAllowed(origin) {
+  if (!origin) return false;
+  try {
+    return allowedOrigins().has(new URL(origin).origin.toLowerCase());
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Applies credentialed CORS headers for whitelisted origins and answers OPTIONS preflight.
+ * Returns true if the request was fully handled (OPTIONS preflight).
+ */
+export function applyCors(req, res) {
+  const allowed = allowedOrigins();
+  const origin = req.headers.origin;
+  const ok = Boolean(origin && isOriginAllowed(origin));
+  if (allowed.size > 0 || ok) {
+    const prevVary = typeof res.getHeader === 'function' ? res.getHeader('Vary') : '';
+    res.setHeader('Vary', mergeVary(prevVary, 'Origin'));
+  }
+  if (ok) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Access-Control-Allow-Credentials', 'true');
+  }
+  if (req.method === 'OPTIONS') {
+    if (ok) {
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-File-Name, X-AI-Consent');
+      res.setHeader('Access-Control-Max-Age', '86400');
+    }
+    res.writeHead(204);
+    res.end();
+    return true;
+  }
+  return false;
 }
 
 export function clientIp(req) {
@@ -112,11 +196,12 @@ export function decodeParam(value) {
  */
 export function checkSameOrigin(req) {
   if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS') return;
+  const origin = req.headers.origin;
+  if (origin && isOriginAllowed(origin)) return;
   const fetchSite = String(req.headers['sec-fetch-site'] ?? '').toLowerCase();
   if (fetchSite === 'cross-site') {
     throw Object.assign(new Error('Cross-site request blocked.'), { status: 403 });
   }
-  const origin = req.headers.origin;
   if (origin) {
     let originHost = '';
     try {

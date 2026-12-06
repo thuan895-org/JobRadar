@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type DragEvent } from 'react';
-import { Alert, Button, Card, ConfirmDialog, Field, Pills, Spinner, TagInput, TextArea, Toggle, api, ApiError } from '@jobradar/shared';
+import { Alert, Button, Card, ConfirmDialog, Field, Pills, Spinner, TagInput, TextArea, Toggle, api, apiCredentials, apiUrl, ApiError } from '@jobradar/shared';
 import { AppLayout } from '../layouts';
 import { Link, navigate } from '../router';
 
@@ -216,10 +216,10 @@ function CvUpload({ onDone, onSkip }: { onDone: (draft: Draft) => void; onSkip: 
     setBusy(true);
     setError('');
     try {
-      const res = await fetch('/api/profile/cv?analyze=1', {
+      const res = await fetch(apiUrl('/api/profile/cv?analyze=1'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/pdf', 'X-File-Name': encodeURIComponent(file.name), 'X-AI-Consent': 'yes' },
-        credentials: 'same-origin',
+        credentials: apiCredentials(),
         body: file,
         signal: AbortSignal.timeout(120000),
       });
@@ -327,7 +327,7 @@ export function ProfilePage() {
           </div>
           {cv.cv_name && (
             <div className="flex gap-2">
-              <a href="/api/profile/cv" className="rounded-lg border border-line px-3.5 py-2 text-sm font-semibold hover:border-brand">Tải về</a>
+              <a href={apiUrl('/api/profile/cv')} className="rounded-lg border border-line px-3.5 py-2 text-sm font-semibold hover:border-brand">Tải về</a>
               <Button variant="danger" busy={cvBusy} onClick={() => setConfirmRemoveCv(true)}>Xoá CV</Button>
             </div>
           )}

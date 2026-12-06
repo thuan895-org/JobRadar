@@ -1,6 +1,6 @@
 // The main page: jobs picked for this user, with summaries, AI fit and apply kits.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Button, Card, Skeleton, Spinner, Toggle, api, useToast } from '@jobradar/shared';
+import { Alert, Button, Card, Skeleton, Spinner, Toggle, api, siteUrl, useToast } from '@jobradar/shared';
 import { AppLayout } from '../layouts';
 import { Link, navigate } from '../router';
 import { useSession } from '../session';
@@ -238,7 +238,7 @@ const QUICK_TIPS = [
   'Mẹo: Cập nhật hồ sơ kỹ năng hoặc tải CV PDF giúp JobRadar đẩy các job phù hợp nhất lên đầu danh sách.',
 ];
 
-function FeedSkeleton({ posts }: { posts?: { slug: string; title: string }[] }) {
+function FeedSkeleton({ posts, siteBase }: { posts?: { slug: string; title: string }[]; siteBase?: string }) {
   const [stage, setStage] = useState(0);
   const [tip] = useState(() => QUICK_TIPS[Math.floor(Date.now() / 60000) % QUICK_TIPS.length]);
   useEffect(() => {
@@ -265,7 +265,7 @@ function FeedSkeleton({ posts }: { posts?: { slug: string; title: string }[] }) 
             <ul className="mt-1.5 space-y-1">
               {posts.map((p) => (
                 <li key={p.slug}>
-                  <a href={`/blog/${p.slug}`} target="_blank" rel="noopener noreferrer" className="font-medium text-brand hover:underline">
+                  <a href={siteUrl(`/blog/${p.slug}`, siteBase)} target="_blank" rel="noopener noreferrer" className="font-medium text-brand hover:underline">
                     {p.title} ↗
                   </a>
                 </li>
@@ -442,7 +442,7 @@ export function FeedPage() {
         </div>
 
         {error && <Alert kind="error">{error}</Alert>}
-        {!feed && !error && <FeedSkeleton posts={config?.recentPosts} />}
+        {!feed && !error && <FeedSkeleton posts={config?.recentPosts} siteBase={config?.siteUrl} />}
         {feed && jobs.length === 0 && (
           <Card className="py-12 text-center text-muted">
             {tab === 'new' ? (query || source ? 'Không có job nào khớp bộ lọc.' : 'Chưa có job mới phù hợp. JobRadar quét các trang mỗi giờ, quay lại sau nhé.')

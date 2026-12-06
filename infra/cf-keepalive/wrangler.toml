@@ -1,0 +1,15 @@
+name = "jobradar-keepalive"
+main = "worker.js"
+compatibility_date = "2026-01-01"
+
+[triggers]
+crons = ["*/10 * * * *"]
+
+[vars]
+# Replace with your API origin (e.g. https://api.yourdomain.com)
+API_URL = "https://jobradar-irur.onrender.com"
+# Set to "1" only if you are NOT using .github/workflows/scan.yml
+TRIGGER_SCAN_CRON = "0"
+
+# If TRIGGER_SCAN_CRON = "1", set CRON_SECRET via CLI (never commit it):
+#   npx wrangler secret put CRON_SECRET

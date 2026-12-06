@@ -1,7 +1,7 @@
 // Phase 2 pages: post a job, my posts and their applicants (employer side);
 // a posted job's detail and the apply form, and my applications (candidate side).
 import { useEffect, useState } from 'react';
-import { Alert, Button, Card, ConfirmDialog, Field, Pills, Spinner, TagInput, TextArea, api } from '@jobradar/shared';
+import { Alert, Button, Card, ConfirmDialog, Field, Pills, Spinner, TagInput, TextArea, api, apiUrl } from '@jobradar/shared';
 import { AppLayout } from '../layouts';
 import { Link, navigate } from '../router';
 import { ReportDialog } from './report';
@@ -184,7 +184,7 @@ export function ApplicantsPage({ postId }: { postId: string }) {
                     <div className="text-xs text-muted">Gửi {new Date(a.createdAt).toLocaleString('vi-VN')}</div>
                   </div>
                   <div className="flex flex-wrap gap-2">
-                    {a.hasCv && <a href={`/api/employer/applications/${a.id}/cv`} onClick={() => setTimeout(load, 800)} className="rounded-lg border border-line px-3 py-1.5 text-sm font-semibold hover:border-brand">Tải CV</a>}
+                    {a.hasCv && <a href={apiUrl(`/api/employer/applications/${a.id}/cv`)} onClick={() => setTimeout(load, 800)} className="rounded-lg border border-line px-3 py-1.5 text-sm font-semibold hover:border-brand">Tải CV</a>}
                     <Button onClick={() => setStatus(a, 'shortlisted')} disabled={a.status === 'shortlisted'}>Vào vòng sau</Button>
                     <Button onClick={() => setStatus(a, 'rejected')} disabled={a.status === 'rejected'}>Không phù hợp</Button>
                   </div>

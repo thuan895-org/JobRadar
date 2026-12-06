@@ -7,6 +7,7 @@ import { getProfile, scoringConfig, scoreRow, CATALOG } from './profiles.js';
 import { sendTelegram, formatJob, formatDigest, telegramConfigured, getBotUsername } from './telegram.js';
 import { inQuietHours, localTime, TELEGRAM_DEFAULTS } from './settings.js';
 import { scoreJob } from './score.js';
+import { clientBaseOf } from './util.js';
 
 const LINK_MINUTES = 15;
 const MAX_PER_USER = 5; // one message each; the rest goes into a "…and N more" line
@@ -72,6 +73,7 @@ const NOTIFY_CONCURRENCY = 5; // Telegram allows ~1 msg/s per chat and ~30 msg/s
 
 async function notifyOneUser(user, config, appUrl) {
   let sent = 0;
+  const client = clientBaseOf(appUrl);
   try {
     const jobs = await pendingForUser(user, config);
     const s = userTelegramSettings(user);
@@ -81,7 +83,7 @@ async function notifyOneUser(user, config, appUrl) {
     }
     if (s.held) {
       if (jobs.length) {
-        await sendTelegram(formatDigest(jobs, `${appUrl}/app/`), user.telegram_chat_id);
+        await sendTelegram(formatDigest(jobs, `${client}/`), user.telegram_chat_id);
         await markUserNotified(user.id, jobs.map((j) => j.id));
         sent += jobs.length;
       }
@@ -89,14 +91,14 @@ async function notifyOneUser(user, config, appUrl) {
       return sent;
     }
     for (const job of jobs.slice(0, MAX_PER_USER)) {
-      await sendTelegram(formatJob(job, `${appUrl}/app/`), user.telegram_chat_id);
+      await sendTelegram(formatJob(job, `${client}/`), user.telegram_chat_id);
       await markUserNotified(user.id, [job.id]);
       sent++;
       await wait(1100);
     }
     const rest = jobs.slice(MAX_PER_USER);
     if (rest.length) {
-      await sendTelegram(`…và còn <b>${rest.length}</b> job phù hợp khác. Xem tại ${appUrl}/app/`, user.telegram_chat_id);
+      await sendTelegram(`…và còn <b>${rest.length}</b> job phù hợp khác. Xem tại ${client}/`, user.telegram_chat_id);
       await markUserNotified(user.id, rest.map((j) => j.id));
     }
   } catch (err) {
@@ -158,7 +160,7 @@ export async function channelDigest(config, appUrl, at = new Date()) {
   const groups = new Map();
   for (const j of picked) groups.set(j.category, [...(groups.get(j.category) ?? []), j]);
   const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  const footer = `🔎 Xem job hợp với kỹ năng của bạn, kèm tóm tắt tiếng Việt và AI soạn hồ sơ: ${esc(appUrl)}/app/signup`;
+  const footer = `🔎 Xem job hợp với kỹ năng của bạn, kèm tóm tắt tiếng Việt và AI soạn hồ sơ: ${esc(clientBaseOf(appUrl))}/signup`;
   const lines = [`📋 <b>Job remote nhận người Việt hôm nay</b> (${picked.length} job)`, ''];
   let totalLen = lines.join('\n').length + footer.length + 4;
   let shown = 0;

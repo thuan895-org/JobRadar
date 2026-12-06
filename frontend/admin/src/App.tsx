@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Alert, Card, ConfirmDialog, ErrorBoundary, Logo, SkipLink, Spinner, ThemeToggle, ToastProvider, api, ApiError, daysLeft, useToast, type User } from '@jobradar/shared';
+import { Alert, Card, ConfirmDialog, ErrorBoundary, Logo, SkipLink, Spinner, ThemeToggle, ToastProvider, api, ApiError, clientAppUrl, daysLeft, useToast, type User } from '@jobradar/shared';
 import { AiUsage, Blog, JobPosts, Payments, Reports, Sources } from './sections';
 
 const PLAN = { trial: 'Dùng thử', pro: 'Pro', free: 'Free' } as const;
@@ -29,7 +29,7 @@ function Gate({ state }: { state: 'login' | 'consent' | 'forbidden' | 'error' })
           {state === 'forbidden' && 'Tài khoản này không có quyền admin. Thêm email vào ADMIN_EMAILS trên server để cấp quyền.'}
           {state === 'error' && 'Không kết nối được server.'}
         </p>
-        <a href={state === 'login' ? '/app/login' : '/app/'} className="mt-6 inline-flex rounded-lg bg-brand px-4 py-2.5 text-sm font-semibold text-on-brand">
+        <a href={clientAppUrl(state === 'login' ? '/login' : '/')} className="mt-6 inline-flex rounded-lg bg-brand px-4 py-2.5 text-sm font-semibold text-on-brand">
           {state === 'login' ? 'Đến trang đăng nhập' : 'Mở ứng dụng'}
         </a>
       </Card>
@@ -182,7 +182,7 @@ function AdminApp() {
         <div className="mt-6 hidden border-t border-line pt-4 text-xs text-muted lg:block">
           <div className="truncate font-medium text-text">{me?.name}</div>
           <div className="truncate">{me?.email}</div>
-          <a href="/app/" className="mt-3 inline-block text-brand hover:underline">← Về ứng dụng</a>
+          <a href={clientAppUrl('/')} className="mt-3 inline-block text-brand hover:underline">← Về ứng dụng</a>
         </div>
       </aside>
       <main id="main-content" className="p-4 sm:p-8">

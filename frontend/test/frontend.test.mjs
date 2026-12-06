@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { api, ApiError, daysLeft, setUnauthorizedHandler } from '../shared/src/api.ts';
+import { api, ApiError, apiUrl, joinUrl, clientAppUrl, siteUrl, daysLeft, setUnauthorizedHandler } from '../shared/src/api.ts';
 import { readFeedCache, writeFeedCache, clearFeedCache } from '../client/src/feed-cache.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -188,4 +188,27 @@ test('feed-cache compacts to 30 jobs, isolates users, expires after 24h and clea
   } finally {
     delete globalThis.localStorage;
   }
+});
+
+test('joinUrl / apiUrl / siteUrl / clientAppUrl support both monolith and decoupled PA2 origins', () => {
+  assert.equal(joinUrl('', '/api/feed'), '/api/feed');
+  assert.equal(joinUrl('https://api.jobradar.vn/', '/api/feed'), 'https://api.jobradar.vn/api/feed');
+  assert.equal(joinUrl('https://api.jobradar.vn', 'healthz'), 'https://api.jobradar.vn/healthz');
+  assert.equal(apiUrl('/api/auth/google/start'), '/api/auth/google/start');
+  assert.equal(siteUrl('/blog/hello'), '/blog/hello');
+  assert.equal(clientAppUrl('/login'), '/app/login');
+  assert.equal(clientAppUrl('/'), '/app/');
+});
+
+test('no raw hardcoded /api/ fetch or href calls remain in client or admin apps', () => {
+  const appFiles = [
+    ...walk(join(ROOT, 'frontend', 'client', 'src')),
+    ...walk(join(ROOT, 'frontend', 'admin', 'src')),
+  ];
+  const hits = [];
+  for (const file of appFiles) {
+    const src = readFileSync(file, 'utf8').replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, '');
+    if (/(?:fetch\s*\(\s*['"`]\/api\/|href\s*=\s*(?:\{\s*['"`]|['"])\/api\/)/.test(src)) hits.push(file);
+  }
+  assert.deepEqual(hits, [], `Raw /api/ fetch or href should use api() or apiUrl(): ${hits.join(', ')}`);
 });

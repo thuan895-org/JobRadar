@@ -17,6 +17,7 @@ import { listReports, resolveReport, sourceStats, aiUsageStats } from './reports
 import { createPost, updatePost, removePost, listPosts, getPost } from './blog.js';
 import { renderMarkdown } from './markdown.js';
 import { listPostsForAdmin, approvePost, rejectPost, closePost } from './recruit.js';
+import { clientBaseOf, clientHref, siteUrlOf, adminUrl } from './util.js';
 
 const SESSION_COOKIE = 'jr_user';
 const OAUTH_COOKIE = 'jr_oauth';
@@ -69,7 +70,7 @@ function rateLimit(req) {
 
 async function sendVerification(user, ctx) {
   const token = await createToken(user.id, 'verify', 48 * 60);
-  return sendVerifyEmail(user.email, `${ctx.appUrl}/app/verify?token=${token}`, ctx.isLocal);
+  return sendVerifyEmail(user.email, `${clientBaseOf(ctx.appUrl)}/verify?token=${token}`, ctx.isLocal);
 }
 
 // ---- Google sign-in (OAuth 2.0 authorization code flow with PKCE) ----
@@ -77,7 +78,7 @@ async function sendVerification(user, ctx) {
 const b64url = (buf) => buf.toString('base64url');
 
 function googleStart(req, res, ctx) {
-  if (!googleEnabled()) return redirect(res, '/app/login?error=google_off');
+  if (!googleEnabled()) return redirect(res, clientHref('/login?error=google_off'));
   const state = b64url(randomBytes(16));
   const verifier = b64url(randomBytes(32));
   const challenge = b64url(createHash('sha256').update(verifier).digest());
@@ -98,7 +99,7 @@ async function googleCallback(req, res, url, ctx) {
   const clear = cookie(req, OAUTH_COOKIE, '', 0);
   const fail = (why) => {
     console.error(`[google] sign-in failed: ${why}`);
-    redirect(res, '/app/login?error=google', { 'Set-Cookie': clear });
+    redirect(res, clientHref('/login?error=google'), { 'Set-Cookie': clear });
   };
   const [state, verifier] = (getCookie(req, OAUTH_COOKIE) ?? '').split('.');
   if (!state || !verifier || url.searchParams.get('state') !== state) return fail('state mismatch');
@@ -152,7 +153,7 @@ async function googleCallback(req, res, url, ctx) {
     }
   }
   ctx.onAuth?.(user);
-  redirect(res, '/app/', { 'Set-Cookie': [clear, await startSession(req, user)] });
+  redirect(res, clientHref('/'), { 'Set-Cookie': [clear, await startSession(req, user)] });
 }
 
 // ---- Router ----
@@ -189,6 +190,8 @@ async function route(req, res, url, path, ctx) {
       adsenseClient: /^ca-pub-\d{10,20}$/.test(process.env.ADSENSE_CLIENT ?? '') ? process.env.ADSENSE_CLIENT : '',
       adsenseFeedSlot: process.env.ADSENSE_SLOT_FEED || '',
       recentPosts: await recentBlogPosts(),
+      adminUrl: adminUrl(),
+      siteUrl: process.env.SITE_URL?.trim().replace(/\/+$/, '') || '',
     });
   }
 
@@ -266,7 +269,7 @@ async function route(req, res, url, path, ctx) {
     // Same answer whether or not the account exists, so this cannot be used to probe emails.
     if (user) {
       const token = await createToken(user.id, 'reset', 60);
-      await sendResetEmail(user.email, `${ctx.appUrl}/app/reset?token=${token}`, ctx.isLocal);
+      await sendResetEmail(user.email, `${clientBaseOf(ctx.appUrl)}/reset?token=${token}`, ctx.isLocal);
     }
     return send(res, 200, { ok: true, emailEnabled: emailConfigured() });
   }
@@ -396,7 +399,7 @@ async function route(req, res, url, path, ctx) {
     const jp = path.match(/^\/api\/admin\/job-posts\/([a-z0-9]{12})\/(approve|reject|close)$/);
     if (method === 'POST' && jp) {
       if (jp[2] === 'approve') {
-        const p = await approvePost(jp[1], ctx.appUrl);
+        const p = await approvePost(jp[1], siteUrlOf(ctx.appUrl));
         return p ? send(res, 200, { ok: true }) : send(res, 400, { error: 'Tin không ở trạng thái chờ duyệt.' });
       }
       if (jp[2] === 'reject') {

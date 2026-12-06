@@ -1,5 +1,5 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
-import { Alert, Button, Card, Field, Toggle, api, useToast, type User } from '@jobradar/shared';
+import { Alert, Button, Card, Field, Toggle, api, apiUrl, useToast, type User } from '@jobradar/shared';
 import { AppLayout } from '../layouts';
 import { navigate } from '../router';
 import { useSession } from '../session';
@@ -125,7 +125,7 @@ export function Account() {
           <Section title="Quảng cáo" text="Bạn có thể đổi lựa chọn quảng cáo bất cứ lúc nào."><AdsPreference /></Section>
         )}
         <Section title="Dữ liệu của bạn" text="Tải về một bản sao dữ liệu chúng tôi lưu về bạn.">
-          <a href="/api/me/export" className="inline-flex rounded-lg border border-line px-4 py-2.5 text-sm font-semibold hover:border-brand">Tải dữ liệu (JSON)</a>
+          <a href={apiUrl('/api/me/export')} className="inline-flex rounded-lg border border-line px-4 py-2.5 text-sm font-semibold hover:border-brand">Tải dữ liệu (JSON)</a>
         </Section>
         <Section title="Xoá tài khoản" text="Xoá vĩnh viễn tài khoản và mọi dữ liệu."><DeleteAccount /></Section>
       </div>

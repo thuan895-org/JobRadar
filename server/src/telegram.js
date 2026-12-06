@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { clientBaseOf } from './util.js';
 
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
@@ -106,7 +107,7 @@ export async function handleUpdate(update, appUrl, linkAccount = async () => nul
   if (command === '/start' && payload) {
     const email = msg.chat.type === 'private' ? await linkAccount(payload, chatId) : null;
     await sendTelegram(email
-      ? `✅ <b>Đã liên kết với tài khoản ${esc(email)}.</b>\n\nTừ giờ JobRadar sẽ gửi vào đây những job mới hợp với hồ sơ của bạn. Đổi giờ nghỉ hoặc huỷ liên kết trong mục Telegram của ứng dụng: ${esc(appUrl)}/app/telegram`
+      ? `✅ <b>Đã liên kết với tài khoản ${esc(email)}.</b>\n\nTừ giờ JobRadar sẽ gửi vào đây những job mới hợp với hồ sơ của bạn. Đổi giờ nghỉ hoặc huỷ liên kết trong mục Telegram của ứng dụng: ${esc(clientBaseOf(appUrl))}/telegram`
       : '⚠️ Liên kết không hợp lệ hoặc đã hết hạn (hiệu lực 15 phút). Mở lại mục Telegram trong ứng dụng JobRadar và bấm "Liên kết Telegram".', chatId);
     return;
   }

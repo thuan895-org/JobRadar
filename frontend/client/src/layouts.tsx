@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Logo, SkipLink, ThemeToggle, daysLeft } from '@jobradar/shared';
+import { ADMIN_URL, Logo, SkipLink, ThemeToggle, daysLeft } from '@jobradar/shared';
 import { Link, navigate, useRoute } from './router';
 import { useSession } from './session';
 import { PlanBadge } from './pages/plans';
@@ -53,7 +53,7 @@ export function AuthLayout({ title, subtitle, children }: { title: string; subti
 
 /** Pages behind the login: top bar with navigation and the user menu. */
 export function AppLayout({ children }: { children: ReactNode }) {
-  const { user, logout } = useSession();
+  const { user, config, logout } = useSession();
   const { path } = useRoute();
   const [open, setOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -85,7 +85,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
             <Link to="/" className={navCls(path === '/' || path.startsWith('/jobs/'))}>Job</Link>
             <Link to="/profile" className={navCls(path === '/profile' || path === '/onboarding')}>Hồ sơ</Link>
             <Link to="/employer" className={`hidden sm:inline ${navCls(path === '/employer' || path.startsWith('/employer/'))}`}>Đăng tuyển</Link>
-            {user?.role === 'admin' && <a href="/admin/" className="rounded-md px-2 py-1.5 text-muted hover:bg-bg hover:text-text sm:px-3">Admin</a>}
+            {user?.role === 'admin' && <a href={config?.adminUrl || ADMIN_URL} className="rounded-md px-2 py-1.5 text-muted hover:bg-bg hover:text-text sm:px-3">Admin</a>}
           </nav>
           <div ref={menuRef} className="relative ml-auto flex items-center gap-2 sm:gap-3">
             {user && <PlanBadge user={user} />}

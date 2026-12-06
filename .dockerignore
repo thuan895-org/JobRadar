@@ -1,0 +1,14 @@
+.git
+.gitignore
+.claude
+.env
+server/.env
+profile.md
+server/profile.md
+node_modules
+**/node_modules
+frontend/*/dist
+data
+infra
+docs
+*.log

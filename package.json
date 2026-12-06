@@ -18,6 +18,8 @@
     "dev:client": "npm --workspace @jobradar/client run dev",
     "dev:admin": "npm --workspace @jobradar/admin run dev",
     "build": "npm --workspace @jobradar/client --workspace @jobradar/admin run build",
+    "build:client": "npm --workspace @jobradar/client run build",
+    "build:admin": "npm --workspace @jobradar/admin run build",
     "fetch": "npm --workspace @jobradar/server run fetch",
     "migrate": "npm --workspace @jobradar/server run migrate",
     "telegram:chatid": "npm --workspace @jobradar/server run telegram:chatid",

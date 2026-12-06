@@ -16,7 +16,7 @@ import { linkChat } from './telegram-users.js';
 import { handlePublicPages } from './public-pages.js';
 import { handleRecruitRoutes } from './recruit.js';
 import { storageConfigured } from './storage.js';
-import { clientIp, readRaw, decodeParam, checkSameOrigin } from './http.js';
+import { clientIp, readRaw, decodeParam, checkSameOrigin, applyCors, allowedOrigins, cookieDomain } from './http.js';
 
 loadEnv();
 const config = loadConfig();
@@ -129,6 +129,7 @@ const server = createServer(async (req, res) => {
     res._acceptsGzip = /\bgzip\b/i.test(req.headers['accept-encoding'] ?? '');
     const url = new URL(req.url, 'http://localhost');
     setSecurityHeaders(req, res, url);
+    if (applyCors(req, res)) return;
 
     // Open to everyone: health check, login, and the cron trigger (it has its own secret).
     if (url.pathname === '/healthz') return send(res, 200, { ok: true, scanning: scanRunning() });
@@ -307,14 +308,21 @@ server.listen(PORT, HOST, () => {
   console.log(`Account emails: ${status(['RESEND_API_KEY', 'EMAIL_FROM'])}`);
   console.log(`CV storage: ${storageConfigured() ? 'Cloudflare R2 / S3' : 'Postgres (set R2_* to offload PDFs)'}`);
   console.log(`Admins: ${process.env.ADMIN_EMAILS?.trim() ? 'set' : 'none (set ADMIN_EMAILS)'}`);
+  console.log(`CORS origins: ${allowedOrigins().size ? [...allowedOrigins()].join(', ') : 'same-origin only'}`);
+  if (cookieDomain()) console.log(`Cookie domain: ${cookieDomain()}`);
   // Pre-load recent job descriptions into RAM right after listening so the first user's feed is fast.
   warmDescriptions().catch((err) => console.error(`[feed] warm descriptions failed: ${err.message}`));
 });
 
-// Scans while the server is awake. Delay the first scan slightly on boot so waking Render
-// gives full CPU & DB priority to the visitor who woke the server.
-const tick = () => runOnce().catch((err) => console.error('run failed:', err));
-const bootDelayMs = process.env.TEST_PUBLIC_URL ? 0 : 15000;
-if (bootDelayMs) setTimeout(tick, bootDelayMs);
-else tick();
-setInterval(tick, config.intervalMinutes * 60000);
+// Scans while the server is awake unless offloaded to an external scheduler (e.g. GitHub Actions).
+// Delay the first scan slightly on boot so waking Render gives full CPU & DB priority to the visitor.
+const disableInProcessScan = /^(1|true|yes|off)$/i.test(String(process.env.DISABLE_IN_PROCESS_SCAN ?? '').trim());
+if (!disableInProcessScan) {
+  const tick = () => runOnce().catch((err) => console.error('run failed:', err));
+  const bootDelayMs = process.env.TEST_PUBLIC_URL ? 0 : 15000;
+  if (bootDelayMs) setTimeout(tick, bootDelayMs);
+  else tick();
+  setInterval(tick, config.intervalMinutes * 60000);
+} else {
+  console.log('In-process scan: off (DISABLE_IN_PROCESS_SCAN)');
+}

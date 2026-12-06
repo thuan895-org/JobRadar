@@ -1,11 +1,12 @@
 // A tiny router for /app/*: enough for a handful of pages, no dependency.
 import { useEffect, useState, type AnchorHTMLAttributes, type MouseEvent } from 'react';
 
-const BASE = import.meta.env.BASE_URL.replace(/\/$/, ''); // "/app"
+const BASE = import.meta.env.BASE_URL.replace(/\/$/, ''); // "/app" or "" when served from root "/"
 
-/** The path inside the app, e.g. "/login" for /app/login. Trailing slashes are normalised. */
+/** The path inside the app, e.g. "/login" for /app/login or /login. Trailing slashes are normalised. */
 function currentPath() {
-  const p = window.location.pathname.startsWith(BASE) ? window.location.pathname.slice(BASE.length) : window.location.pathname;
+  let p = window.location.pathname;
+  if (BASE && (p === BASE || p.startsWith(`${BASE}/`))) p = p.slice(BASE.length);
   return p.replace(/\/+$/, '') || '/';
 }
 

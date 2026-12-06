@@ -71,3 +71,28 @@ export function money(min, max, unit = '') {
   if (min && max && min !== max) return `${f(min)}–${f(max)}${unit}`;
   return `${f(max || min)}${unit}`;
 }
+
+const trimSlash = (u) => String(u ?? '').trim().replace(/\/+$/, '');
+
+/** Absolute base URL of the Client SPA: CLIENT_URL when decoupled, else <apiUrl>/app. */
+export function clientBaseOf(apiUrl) {
+  const custom = trimSlash(process.env.CLIENT_URL);
+  return custom || `${trimSlash(apiUrl)}/app`;
+}
+
+/** Link target to a Client SPA path: absolute CLIENT_URL when decoupled, else relative /app<path>. */
+export function clientHref(path = '/') {
+  const p = path.startsWith('/') ? path : `/${path}`;
+  const custom = trimSlash(process.env.CLIENT_URL);
+  return custom ? `${custom}${p}` : `/app${p}`;
+}
+
+/** Public SEO/site origin (landing, blog, /viec-lam/*): SITE_URL when set, else apiUrl. */
+export function siteUrlOf(apiUrl) {
+  return trimSlash(process.env.SITE_URL) || trimSlash(apiUrl);
+}
+
+/** Optional Admin SPA origin when decoupled onto its own subdomain (e.g. https://admin.jobradar.vn). */
+export function adminUrl() {
+  return trimSlash(process.env.ADMIN_URL);
+}

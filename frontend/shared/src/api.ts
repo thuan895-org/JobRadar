@@ -30,7 +30,29 @@ export type PublicConfig = {
   adsenseClient: string;
   adsenseFeedSlot: string;
   recentPosts?: { slug: string; title: string }[];
+  adminUrl?: string;
+  siteUrl?: string;
 };
+
+const viteEnv = ((import.meta as ImportMeta & { env?: Record<string, string | undefined> }).env ?? {});
+const trimSlash = (u?: string) => (u ?? '').trim().replace(/\/+$/, '');
+
+/** Optional decoupled origins injected at build time (empty = monolith same-origin mode). */
+export const API_BASE = trimSlash(viteEnv.VITE_API_BASE);
+export const SITE_URL = trimSlash(viteEnv.VITE_SITE_URL);
+export const CLIENT_URL = trimSlash(viteEnv.VITE_CLIENT_URL) || '/app';
+export const ADMIN_URL = trimSlash(viteEnv.VITE_ADMIN_URL) || '/admin/';
+
+export function joinUrl(base: string, path: string): string {
+  const b = trimSlash(base);
+  const p = path.startsWith('/') ? path : `/${path}`;
+  return b ? `${b}${p}` : p;
+}
+
+export const apiUrl = (path: string) => joinUrl(API_BASE, path);
+export const apiCredentials = (): RequestCredentials => (API_BASE ? 'include' : 'same-origin');
+export const siteUrl = (path: string, fallbackBase?: string) => joinUrl(SITE_URL || fallbackBase || '', path);
+export const clientAppUrl = (path = '/') => joinUrl(CLIENT_URL, path);
 
 /** Days left until an ISO date, at least 0. */
 export const daysLeft = (iso: string | null) => (iso ? Math.max(0, Math.ceil((Date.parse(iso) - Date.now()) / 864e5)) : 0);
@@ -64,11 +86,11 @@ export async function api<T>(path: string, options: { method?: string; body?: un
     : timeout;
   let res: Response;
   try {
-    res = await fetch(path, {
+    res = await fetch(apiUrl(path), {
       method: options.method ?? (options.body === undefined ? 'GET' : 'POST'),
       headers: options.body === undefined ? {} : { 'Content-Type': 'application/json' },
       body: options.body === undefined ? undefined : JSON.stringify(options.body),
-      credentials: 'same-origin',
+      credentials: apiCredentials(),
       signal,
     });
   } catch (err) {
@@ -87,7 +109,7 @@ export async function api<T>(path: string, options: { method?: string; body?: un
 
 export async function serverHealthy(): Promise<boolean> {
   try {
-    const res = await fetch('/healthz');
+    const res = await fetch(apiUrl('/healthz'));
     return res.ok;
   } catch {
     return false;

@@ -1,0 +1,67 @@
+# Independent JobRadar Scanner (PA2): runs scraping, Gemini AI scoring and
+# Telegram notifications outside the web API server so visitor requests never
+# compete with background scans.
+#
+# Configure Secrets in GitHub -> Settings -> Secrets and variables -> Actions:
+#   Required: DATABASE_URL
+#   Optional: GEMINI_API_KEY, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID,
+#             TELEGRAM_CHANNEL_ID, TELEGRAM_CHANNEL_URL, PUBLIC_URL,
+#             CLIENT_URL, SITE_URL, LEGACY_AI_SCORE, CHANNEL_DIGEST_HOUR
+#
+# Once active, set DISABLE_IN_PROCESS_SCAN=1 on the web API server.
+name: JobRadar Scanner
+
+on:
+  schedule:
+    - cron: '15 * * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: jobradar-scanner
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Skip if DATABASE_URL secret is not configured yet
+        id: check
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "DATABASE_URL secret is empty — skipping scan until configured."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.check.outputs.ready == 'true'
+
+      - uses: actions/setup-node@v4
+        if: steps.check.outputs.ready == 'true'
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install server production dependencies
+        if: steps.check.outputs.ready == 'true'
+        run: npm ci --omit=dev --workspace @jobradar/server
+
+      - name: Fetch sources, score with Gemini and notify Telegram
+        if: steps.check.outputs.ready == 'true'
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          TELEGRAM_CHANNEL_ID: ${{ secrets.TELEGRAM_CHANNEL_ID }}
+          TELEGRAM_CHANNEL_URL: ${{ secrets.TELEGRAM_CHANNEL_URL }}
+          PUBLIC_URL: ${{ secrets.PUBLIC_URL }}
+          CLIENT_URL: ${{ secrets.CLIENT_URL }}
+          SITE_URL: ${{ secrets.SITE_URL }}
+          LEGACY_AI_SCORE: ${{ secrets.LEGACY_AI_SCORE || 'off' }}
+          CHANNEL_DIGEST_HOUR: ${{ secrets.CHANNEL_DIGEST_HOUR || '8' }}
+        run: npm run fetch

@@ -15,6 +15,7 @@ import { requireUser, HttpError } from './routes-account.js';
 import { send, readJson } from './http.js';
 import { sendApplicationEmail } from './email.js';
 import { invalidateJobDescription } from './routes-feed.js';
+import { clientBaseOf } from './util.js';
 
 const POST_DAYS = 30;
 const MAX_OPEN_POSTS = 5;
@@ -251,7 +252,7 @@ async function route(req, res, url, path, ctx) {
       }
       const employer = await findUserById(post.employer_id);
       const to = post.contact_email || employer?.email;
-      if (to) await sendApplicationEmail(to, post.title, `${ctx.appUrl}/app/employer/${post.id}`, ctx.isLocal).catch((err) => console.error(`[email] ${err.message}`));
+      if (to) await sendApplicationEmail(to, post.title, `${clientBaseOf(ctx.appUrl)}/employer/${post.id}`, ctx.isLocal).catch((err) => console.error(`[email] ${err.message}`));
       return send(res, 201, { ok: true });
     }
   }
