@@ -1,9 +1,10 @@
 const R = new URL('../src/', import.meta.url).href;
-const { initDb, pool, deleteStaleJobs } = await import(R + 'db.js');
+const { initDb, pool, deleteStaleJobs, consumeDailyQuota, consumeDailyItemQuota, pruneMaintenance, aiCandidates } = await import(R + 'db.js');
 const { createUser, deleteUser } = await import(R + 'accounts.js');
 const { saveProfile } = await import(R + 'profiles.js');
 const { clientIp, limiter } = await import(R + 'http.js');
 const { checkoutInfo } = await import(R + 'billing.js');
+const { tag } = await import(R + 'sources.js');
 await initDb();
 const checks = [];
 const check = (name, ok) => { checks.push(ok); console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}`); };
@@ -44,6 +45,39 @@ check('live checkout without BANK_BIN returns qrUrl = null (no fake QR)', checko
 process.env.BANK_BIN = 'MB';
 const live = checkoutInfo(u);
 check('live checkout with BANK_BIN builds VietQR image URL', live.qrUrl?.startsWith('https://img.vietqr.io/image/MB-0123456789-compact2.png?') && live.qrUrl.includes(`addInfo=${live.transferNote}`));
+
+// Persistent daily quotas (survive Render restarts)
+const qUser = await createUser({ email: 'quota@test.vn', name: 'Quota', acceptTerms: true });
+check('consumeDailyQuota enforces exact daily cap in Postgres',
+  (await consumeDailyQuota(qUser.id, 'cv', 2, '2026-12-06')) === true
+  && (await consumeDailyQuota(qUser.id, 'cv', 2, '2026-12-06')) === true
+  && (await consumeDailyQuota(qUser.id, 'cv', 2, '2026-12-06')) === false
+  && (await consumeDailyQuota(qUser.id, 'cv', 2, '2026-12-07')) === true);
+check('consumeDailyItemQuota allows repeats of same job and caps distinct jobs',
+  (await consumeDailyItemQuota(qUser.id, 'free_highlights', 'j1', 2, '2026-12-06')) === true
+  && (await consumeDailyItemQuota(qUser.id, 'free_highlights', 'j1', 2, '2026-12-06')) === true
+  && (await consumeDailyItemQuota(qUser.id, 'free_highlights', 'j2', 2, '2026-12-06')) === true
+  && (await consumeDailyItemQuota(qUser.id, 'free_highlights', 'j3', 2, '2026-12-06')) === false);
+
+// Maintenance pruning removes expired sessions, old tokens, old daily_usage and >90d ai_usage
+const past = '2020-01-01T00:00:00.000Z';
+const future = '2099-01-01T00:00:00.000Z';
+await pool.query(`INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES ('exp-s',$1,$2,$2),('live-s',$1,$2,$3)`, [qUser.id, past, future]);
+await pool.query(`INSERT INTO user_tokens (token_hash, user_id, kind, expires_at, used_at) VALUES ('exp-t',$1,'verify',$2,NULL),('used-t',$1,'verify',$3,$2),('live-t',$1,'verify',$3,NULL)`, [qUser.id, past, future]);
+await pool.query(`INSERT INTO daily_usage (day, kind, user_id, count) VALUES ('2020-01-01','cv',$1,1)`, [qUser.id]);
+await pool.query(`INSERT INTO ai_usage (at, kind, model, user_id, input_tokens, output_tokens) VALUES ($1,'score','m',$2,1,1),($3,'score','m',$2,1,1)`, [past, qUser.id, fresh]);
+const pruned = await pruneMaintenance();
+const liveSessions = Number((await pool.query(`SELECT COUNT(*)::int AS n FROM sessions WHERE token_hash = 'live-s'`)).rows[0].n);
+const liveTokens = Number((await pool.query(`SELECT COUNT(*)::int AS n FROM user_tokens WHERE token_hash = 'live-t'`)).rows[0].n);
+check('pruneMaintenance removes expired/used rows and keeps live rows',
+  pruned.sessions === 1 && pruned.tokens === 2 && pruned.dailyUsage === 1 && pruned.aiUsage === 1 && liveSessions === 1 && liveTokens === 1);
+
+// aiCandidates skips scam/closed jobs and RSS tag() handles attributes
+await pool.query(`INSERT INTO jobs (id, source, title, url, score, first_seen, last_seen, region_ok, flag)
+  VALUES ('cand-ok','x','ok','https://x/1',50,$1,$1,TRUE,NULL),('cand-scam','x','scam','https://x/2',90,$1,$1,TRUE,'scam'),('cand-closed','x','closed','https://x/3',90,$1,$1,TRUE,'closed')`, [fresh]);
+const cands = (await aiCandidates({ minScore: 20, limit: 10 })).map((j) => j.id);
+check('aiCandidates excludes scam and closed jobs', cands.includes('cand-ok') && !cands.includes('cand-scam') && !cands.includes('cand-closed'));
+check('RSS tag() parses elements with attributes and CDATA', tag('<item><guid isPermaLink="false"><![CDATA[abc-123]]></guid></item>', 'guid') === 'abc-123');
 
 console.log(`\n${checks.filter(Boolean).length}/${checks.length} checks passed`);
 process.exit(checks.every(Boolean) ? 0 : 1);

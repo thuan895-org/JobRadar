@@ -239,6 +239,24 @@ export async function initDb() {
       expires_at TEXT NOT NULL,
       used_at TEXT
     );
+    -- Persistent daily quotas (survive Render free-tier sleep / restarts).
+    CREATE TABLE IF NOT EXISTS daily_usage (
+      day TEXT NOT NULL,
+      kind TEXT NOT NULL,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      count INTEGER NOT NULL DEFAULT 0,
+      items JSONB NOT NULL DEFAULT '[]',
+      PRIMARY KEY (day, kind, user_id)
+    );
+    -- Indexes for frequent joins, feeds, cleanup and admin queries.
+    CREATE INDEX IF NOT EXISTS user_jobs_job ON user_jobs(job_id);
+    CREATE INDEX IF NOT EXISTS jobs_first_seen ON jobs(first_seen);
+    CREATE INDEX IF NOT EXISTS jobs_last_seen ON jobs(last_seen);
+    CREATE INDEX IF NOT EXISTS job_posts_employer ON job_posts(employer_id);
+    CREATE INDEX IF NOT EXISTS applications_applicant ON applications(applicant_id);
+    CREATE INDEX IF NOT EXISTS job_reports_job ON job_reports(job_id);
+    CREATE INDEX IF NOT EXISTS user_tokens_user ON user_tokens(user_id);
+    CREATE INDEX IF NOT EXISTS payments_created ON payments(created_at);
   `);
 }
 
@@ -267,6 +285,7 @@ export async function aiCandidates({ minScore, limit }) {
   const { rows } = await q(`
     SELECT * FROM jobs
     WHERE ai_checked_at IS NULL AND status IN ('new', 'saved') AND region_ok AND score >= $1
+      AND COALESCE(flag, '') NOT IN ('scam', 'closed')
     -- Jobs still waiting for a Telegram decision come first, so a new job is
     -- never pushed out by the backlog of older ones nobody has read yet.
     ORDER BY (NOT notified) DESC, score DESC, COALESCE(posted_at, first_seen) DESC LIMIT $2
@@ -393,4 +412,47 @@ export async function deleteStaleJobs(days) {
       AND NOT EXISTS (SELECT 1 FROM user_jobs uj WHERE uj.job_id = jobs.id AND uj.status IN ('saved', 'applied'))
   `, [cutoff]);
   return rowCount;
+}
+
+const todayUtc = () => new Date().toISOString().slice(0, 10);
+
+/** Atomically increments a user's daily counter in Postgres if below `max`. */
+export async function consumeDailyQuota(userId, kind, max, day = todayUtc()) {
+  const { rowCount } = await q(`
+    INSERT INTO daily_usage (day, kind, user_id, count) VALUES ($1, $2, $3, 1)
+    ON CONFLICT (day, kind, user_id) DO UPDATE SET count = daily_usage.count + 1
+    WHERE daily_usage.count < $4
+    RETURNING count
+  `, [day, kind, userId, max]);
+  return rowCount > 0;
+}
+
+/** Tracks distinct items per user per day (e.g. Free 20 job summaries/day). Repeats are free. */
+export async function consumeDailyItemQuota(userId, kind, itemId, max, day = todayUtc()) {
+  return withTx(async (tx) => {
+    const { rows } = await tx('SELECT items FROM daily_usage WHERE day = $1 AND kind = $2 AND user_id = $3 FOR UPDATE', [day, kind, userId]);
+    const items = Array.isArray(rows[0]?.items) ? rows[0].items : [];
+    if (items.includes(itemId)) return true;
+    if (items.length >= max) return false;
+    const next = [...items, itemId];
+    await tx(`
+      INSERT INTO daily_usage (day, kind, user_id, count, items) VALUES ($1, $2, $3, $4, $5)
+      ON CONFLICT (day, kind, user_id) DO UPDATE SET count = excluded.count, items = excluded.items
+    `, [day, kind, userId, next.length, JSON.stringify(next)]);
+    return true;
+  });
+}
+
+/** Prunes expired sessions/tokens and old usage logs to keep Neon free-tier storage small. */
+export async function pruneMaintenance(nowIso = new Date().toISOString()) {
+  const nowMs = Date.parse(nowIso);
+  const dayCutoff = new Date(nowMs - 7 * 864e5).toISOString().slice(0, 10);
+  const aiCutoff = new Date(nowMs - 90 * 864e5).toISOString();
+  const [s, t, d, a] = await Promise.all([
+    q('DELETE FROM sessions WHERE expires_at < $1', [nowIso]),
+    q('DELETE FROM user_tokens WHERE expires_at < $1 OR used_at IS NOT NULL', [nowIso]),
+    q('DELETE FROM daily_usage WHERE day < $1', [dayCutoff]),
+    q('DELETE FROM ai_usage WHERE at < $1', [aiCutoff]),
+  ]);
+  return { sessions: s.rowCount, tokens: t.rowCount, dailyUsage: d.rowCount, aiUsage: a.rowCount };
 }

@@ -44,5 +44,12 @@ await seed('while-off', { score: 40 });
 r = await runOnce({ force: true });
 check('job seen while Telegram is off is settled, nothing sent', await notified('while-off') && tg.sent.length === 0);
 
+console.log('\n== LEGACY_AI_SCORE=off skips legacy Gemini calls ==');
+process.env.LEGACY_AI_SCORE = 'off';
+await seed('skip-legacy-ai', { score: 80 });
+const beforeSkip = gemini.scored.length;
+await runOnce({ force: true });
+check('LEGACY_AI_SCORE=off does not spend Gemini calls on legacy jobs', gemini.scored.length === beforeSkip);
+
 console.log(`\n${checks.filter(Boolean).length}/${checks.length} checks passed`);
 process.exit(checks.every(Boolean) ? 0 : 1);

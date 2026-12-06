@@ -1,34 +1,21 @@
 // The personal job feed (/api/feed/*) and the user's profile (/api/profile).
 // Every user sees the same jobs, scored and filtered by their own profile;
 // saving, hiding, AI scores and apply kits are kept per user in user_jobs.
-import { q, getJob, getJobsByIds, getMeta, setMeta } from './db.js';
+import { q, getJob, getJobsByIds, getMeta, setMeta, consumeDailyQuota, consumeDailyItemQuota } from './db.js';
 import { aiConfigured, scoreJobs, applyKit, prepareProfile, analyzeCv, aiContext } from './ai.js';
 import { addReport, REPORT_KINDS } from './reports.js';
 import { highlightsFor } from './highlights.js';
 import { CATALOG, LEVELS, getProfile, saveProfile, scoringConfig, scoreRow, profileText, claimLegacyData, saveCv, saveCvAnalysis, getCv, clearCv, cleanDraftSkills } from './profiles.js';
 import { publicUser, hasPro } from './accounts.js';
 import { requireUser, HttpError } from './routes-account.js';
-import { send, readJson, readBytes, limiter, decodeParam } from './http.js';
+import { send, readJson, readBytes, decodeParam } from './http.js';
 
 const CV_MAX = 2 * 1048576;
-const cvAnalyses = limiter(5, 24 * 3600000); // AI reads of a CV per user per day
+const CV_ANALYSES_PER_DAY = 5;
 const FREE_SUMMARIES = 20; // new job summaries a Free user can open per day
-const freeSeen = new Map(); // `${userId}:${day}` -> job ids summarised for them that day
-function freeAllowance(userId, jobId) {
-  const key = `${userId}:${new Date().toISOString().slice(0, 10)}`;
-  if (!freeSeen.has(key)) {
-    if (freeSeen.size > 10000) freeSeen.clear();
-    freeSeen.set(key, new Set());
-  }
-  const seen = freeSeen.get(key);
-  if (seen.has(jobId)) return true;
-  if (seen.size >= FREE_SUMMARIES) return false;
-  seen.add(jobId);
-  return true;
-}
-const aiScores = limiter(200, 24 * 3600000); // fair use for trial/Pro
-const kits = limiter(40, 24 * 3600000);
-const reportsPerDay = limiter(20, 24 * 3600000);
+const AI_SCORES_PER_DAY = 200; // fair use for trial/Pro
+const KITS_PER_DAY = 40;
+const REPORTS_PER_DAY = 20;
 const aiScoreInflight = new Map(); // `${userId}:${jobId}` -> Promise<ai>
 const kitInflight = new Map(); // `${userId}:${jobId}` -> Promise<kit>
 
@@ -95,6 +82,7 @@ function feedItem(row, scored) {
 // read from the database only for jobs not scored yet and for the jobs shown.
 const scoreCache = new Map(); // userId -> { version, scores: Map(jobId -> { score, matched, regionOk }) }
 const SCORE_CACHE_USERS = 300;
+const SCORE_CACHE_PER_USER = 1500;
 
 function scoresFor(user, profile) {
   const version = `${profile.updated_at ?? ''}`;
@@ -134,7 +122,10 @@ async function feed(user, params, config) {
   const scores = scoresFor(user, profile);
   const unscored = rows.filter((r) => !scores.has(r.id));
   const texts = await descriptions(unscored.map((r) => r.id), 6000);
-  for (const r of unscored) scores.set(r.id, scoreRow({ ...r, description: texts.get(r.id) ?? '' }, scoring));
+  for (const r of unscored) {
+    if (scores.size >= SCORE_CACHE_PER_USER) scores.delete(scores.keys().next().value);
+    scores.set(r.id, scoreRow({ ...r, description: texts.get(r.id) ?? '' }, scoring));
+  }
   const items = rows.map((r) => feedItem(r, scores.get(r.id))).filter((it) => !((it.flag === 'scam' || it.flag === 'closed') && it.status === 'new'));
   const tab = STATUSES.includes(params.get('tab')) || params.get('tab') === 'all' ? params.get('tab') : 'new';
   const regionOnly = (params.get('regionOnly') ?? (profile.region_only ? '1' : '0')) === '1';
@@ -226,7 +217,7 @@ async function routeFor(user, req, res, url, path, ctx) {
     }
     if (req.headers['x-ai-consent'] !== 'yes') throw new HttpError(400, 'Bạn cần đồng ý gửi CV cho AI để phân tích.');
     if (!aiConfigured()) throw new HttpError(400, 'AI chưa được bật trên server. Bạn có thể điền bảng hỏi giúp nhé.');
-    if (!cvAnalyses.hit(user.id)) throw new HttpError(429, 'Bạn đã phân tích CV 5 lần hôm nay. Thử lại vào ngày mai nhé.');
+    if (!(await consumeDailyQuota(user.id, 'cv_analyze', CV_ANALYSES_PER_DAY))) throw new HttpError(429, 'Bạn đã phân tích CV 5 lần hôm nay. Thử lại vào ngày mai nhé.');
     const result = await analyzeCv(data.toString('base64'), CATALOG);
     if (!result?.is_cv) throw new HttpError(400, 'Tệp này có vẻ không phải CV. Hãy tải lên CV của bạn hoặc điền bảng hỏi.');
     await saveCv(user.id, { name, mime: 'application/pdf', data });
@@ -266,7 +257,7 @@ async function routeFor(user, req, res, url, path, ctx) {
       for (const id of wanted) {
         const job = existing.get(id);
         if (!job) continue;
-        if (job.ai_highlights || freeAllowance(user.id, id)) allowed.push(id);
+        if (job.ai_highlights || (await consumeDailyItemQuota(user.id, 'free_highlights', id, FREE_SUMMARIES))) allowed.push(id);
         else limited = true;
       }
       const result = await highlightsFor(allowed);
@@ -290,7 +281,7 @@ async function routeFor(user, req, res, url, path, ctx) {
     if (m[2] === 'report') {
       const { kind, note } = await readJson(req);
       if (!REPORT_KINDS.includes(kind)) throw new HttpError(400, 'Loại báo cáo không hợp lệ.');
-      if (!reportsPerDay.hit(user.id)) throw new HttpError(429, 'Bạn đã gửi 20 báo cáo hôm nay. Cảm ơn bạn, thử lại vào ngày mai.');
+      if (!(await consumeDailyQuota(user.id, 'report', REPORTS_PER_DAY))) throw new HttpError(429, 'Bạn đã gửi 20 báo cáo hôm nay. Cảm ơn bạn, thử lại vào ngày mai.');
       await addReport(user.id, id, kind, String(note ?? '').trim().slice(0, 1000));
       return send(res, 200, { ok: true });
     }
@@ -302,7 +293,7 @@ async function routeFor(user, req, res, url, path, ctx) {
     if (m[2] === 'ai-score') {
       if (mine?.ai_checked_at) return send(res, 200, { ai: { score: mine.ai_score, reason: mine.ai_reason, flags: mine.ai_flags, scam: mine.ai_scam } });
       if (!aiScoreInflight.has(key)) {
-        if (!aiScores.hit(user.id)) throw new HttpError(429, 'Bạn đã dùng AI chấm 200 lần hôm nay. Thử lại vào ngày mai.');
+        if (!(await consumeDailyQuota(user.id, 'ai_score', AI_SCORES_PER_DAY))) throw new HttpError(429, 'Bạn đã dùng AI chấm 200 lần hôm nay. Thử lại vào ngày mai.');
         aiScoreInflight.set(key, scoreJobs([job], text)
           .then(async ([r]) => {
             if (!r) throw new HttpError(502, 'AI không trả lời được. Thử lại sau.');
@@ -316,7 +307,7 @@ async function routeFor(user, req, res, url, path, ctx) {
     const { regenerate } = await readJson(req);
     if (mine?.apply_kit && !regenerate) return send(res, 200, { kit: mine.apply_kit });
     if (regenerate || !kitInflight.has(key)) {
-      if (!kits.hit(user.id)) throw new HttpError(429, 'Bạn đã soạn 40 bộ apply hôm nay. Thử lại vào ngày mai.');
+      if (!(await consumeDailyQuota(user.id, 'apply_kit', KITS_PER_DAY))) throw new HttpError(429, 'Bạn đã soạn 40 bộ apply hôm nay. Thử lại vào ngày mai.');
       const pending = applyKit(job, text)
         .then(async (kit) => { await setUserJob(user.id, id, { apply_kit: JSON.stringify(kit) }); return kit; })
         .finally(() => { if (kitInflight.get(key) === pending) kitInflight.delete(key); });

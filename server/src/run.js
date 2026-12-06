@@ -2,7 +2,7 @@ import { pathToFileURL } from 'node:url';
 import { loadConfig, loadEnv } from './util.js';
 import { SOURCES } from './sources.js';
 import { scoreJob } from './score.js';
-import { initDb, pool, upsertJob, getMeta, setMeta, pendingNotifications, markNotified, silenceIneligible, silenceAll, aiCandidates, saveAiScore, getJob, deleteStaleJobs } from './db.js';
+import { initDb, pool, upsertJob, getMeta, setMeta, pendingNotifications, markNotified, silenceIneligible, silenceAll, aiCandidates, saveAiScore, getJob, deleteStaleJobs, pruneMaintenance } from './db.js';
 import { telegramConfigured, sendTelegram, formatJob, formatDigest } from './telegram.js';
 import { getTelegramSettings, inQuietHours } from './settings.js';
 import { notifyUsers, channelDigest } from './telegram-users.js';
@@ -114,8 +114,10 @@ async function scan({ force }) {
     const tg = config.telegram;
     if (telegramConfigured()) await silenceIneligible({ minScore: tg.minScore, maxAgeHours: tg.maxAgeHours });
 
-    // Pending jobs are first in line for Gemini (see aiCandidates).
-    const ai = await aiScorePending(config);
+    // Pending jobs are first in line for Gemini (see aiCandidates). Set LEGACY_AI_SCORE=off
+    // on multi-user deployments that no longer use the single-user /classic feed.
+    const legacyAiOff = ['0', 'false', 'off'].includes(String(process.env.LEGACY_AI_SCORE ?? '').toLowerCase());
+    const ai = legacyAiOff ? { scored: 0 } : await aiScorePending(config);
 
     let sent = 0;
     if (telegramConfigured()) {
@@ -160,6 +162,7 @@ async function scan({ force }) {
     }
     const deleted = await deleteStaleJobs(config.retentionDays ?? 60);
     if (deleted) console.log(`Deleted ${deleted} jobs no source has listed for ${config.retentionDays ?? 60} days`);
+    await pruneMaintenance().catch((err) => console.error(`[db] maintenance prune failed: ${err.message}`));
     await setMeta('lastRun', { at: startedAt, newCount, sent });
     console.log(`Done: ${newCount} new jobs, ${sent} sent to Telegram${telegramConfigured() ? '' : ' (Telegram not configured)'}`);
     return { newCount, sent };

@@ -154,8 +154,8 @@ async function jobicy() {
   }));
 }
 
-function tag(xml, name) {
-  const m = xml.match(new RegExp(`<${name}>([\\s\\S]*?)</${name}>`));
+export function tag(xml, name) {
+  const m = xml.match(new RegExp(`<${name}(?:\\s[^>]*)?>([\\s\\S]*?)</${name}>`));
   if (!m) return '';
   return m[1].replace(/^<!\[CDATA\[|\]\]>$/g, '').trim();
 }

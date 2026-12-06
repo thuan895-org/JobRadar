@@ -2,9 +2,15 @@
 
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const termRe = new Map();
+const MAX_TERM_RE = 2000;
 function re(term) {
-  if (!termRe.has(term)) termRe.set(term, new RegExp(`(^|[^\\p{L}\\p{N}])${escapeRe(term)}($|[^\\p{L}\\p{N}])`, 'iu'));
-  return termRe.get(term);
+  let compiled = termRe.get(term);
+  if (!compiled) {
+    if (termRe.size >= MAX_TERM_RE) termRe.delete(termRe.keys().next().value);
+    compiled = new RegExp(`(^|[^\\p{L}\\p{N}])${escapeRe(term)}($|[^\\p{L}\\p{N}])`, 'iu');
+    termRe.set(term, compiled);
+  }
+  return compiled;
 }
 
 // A plain substring search on lower-cased text is far cheaper than a Unicode

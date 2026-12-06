@@ -6,15 +6,16 @@ Cần Node.js 22.5 trở lên và một database Postgres (dùng [Neon](https://
 
 ## Chạy trên máy
 
-1. `cp server/.env.example server/.env`, dán connection string của Neon vào `DATABASE_URL=`. Nên tạo một branch `dev` trên Neon để dùng ở máy, tách khỏi dữ liệu thật.
-2. Cài thư viện và chạy:
+1. `cp server/.env.example server/.env`, dán connection string của Neon vào `DATABASE_URL=`. Nên tạo một branch `dev` trên Neon để dùng ở máy, tách khỏi dữ liệu thật. (Nếu nâng cấp từ bản cũ trước monorepo, chuyển `.env` và `profile.md` từ thư mục gốc vào `server/`.)
+2. Cài thư viện, build giao diện và chạy:
 
 ```bash
 npm install
+npm run build
 npm start
 ```
 
-Trên Windows PowerShell, nếu báo "running scripts is disabled", dùng `npm.cmd install` và `npm.cmd start`.
+Trên Windows PowerShell, nếu báo "running scripts is disabled", dùng `npm.cmd install`, `npm.cmd run build` và `npm.cmd start`.
 
 Sau đó mở http://localhost:4321 (landing page), http://localhost:4321/app/ (ứng dụng) hoặc http://localhost:4321/classic (trang một người dùng cũ). Server tự quét mỗi 60 phút (mỗi nguồn có giới hạn riêng trong `server/config.json` để không gọi API quá nhiều). Nút **Quét ngay** quét tất cả ngay lập tức.
 
@@ -29,7 +30,7 @@ Các lệnh `npm ...` trong README đều chạy ở **thư mục gốc** của 
 - **http://localhost:4321/app/**: đăng ký bằng email/mật khẩu hoặc Google, xác minh email, quên mật khẩu, đồng ý điều khoản, trang Tài khoản (đổi tên, mật khẩu, tải dữ liệu, xoá tài khoản), Điều khoản và Chính sách quyền riêng tư.
 - **http://localhost:4321/admin/**: danh sách người dùng. Chỉ email có trong `ADMIN_EMAILS` vào được.
 
-Trang cũ ở `/` vẫn dùng `APP_PASSWORD` như trước cho tới khi ứng dụng mới có đủ tính năng.
+Trang một người dùng cũ nằm ở `/classic` và vẫn dùng `APP_PASSWORD` như trước cho tới khi không còn cần dùng song song. Khi triển khai đa người dùng không dùng `/classic`, đặt `LEGACY_AI_SCORE=off` để mỗi lượt quét không tốn lượt Gemini chấm theo `profile.md` cũ.
 
 Mỗi tài khoản có **hồ sơ riêng** (kỹ năng chọn từ danh mục hoặc từ khoá tự đặt, từ khoá muốn loại trừ, ngân sách tối thiểu, đoạn giới thiệu cho AI) và **trạng thái job riêng** (lưu, ẩn, đã nộp, điểm AI, bộ apply). Điểm từ khoá được tính theo hồ sơ mỗi khi mở danh sách job, nên mọi người dùng chung một kho job mà vẫn thấy thứ tự riêng. Tóm tắt "10 điểm chính" là theo job nên dùng chung cho mọi người.
 
@@ -37,9 +38,9 @@ Mỗi tài khoản có **hồ sơ riêng** (kỹ năng chọn từ danh mục ho
 
 **Gói dịch vụ:** tài khoản mới được **Dùng thử 7 ngày** mọi tính năng, sau đó về **Free**, hoặc **Pro** (79.000đ/tháng).
 - Free: danh sách job cá nhân, lưu/ẩn/đã nộp, tối đa 20 tóm tắt mới mỗi ngày, bản tin hằng ngày trên channel Telegram chung.
-- Dùng thử và Pro: thêm AI chấm, bộ apply, tóm tắt không giới hạn, Telegram riêng (báo job hợp hồ sơ, có giờ nghỉ và bản tin đầu ngày). Giới hạn dùng hợp lý: 200 lần AI chấm và 40 bộ apply mỗi ngày.
+- Dùng thử và Pro: thêm AI chấm, bộ apply, tóm tắt không giới hạn, Telegram riêng (báo job hợp hồ sơ, có giờ nghỉ và bản tin đầu ngày). Giới hạn dùng hợp lý: 200 lần AI chấm và 40 bộ apply mỗi ngày. Các hạn mức ngày được lưu trong Postgres (`daily_usage`) nên không bị mất khi server khởi động lại.
 - Admin (`ADMIN_EMAILS`) luôn có đủ tính năng và cộng được ngày Pro cho người dùng trong trang admin.
-- **Thanh toán chưa nối với cổng thật:** `BILLING_MODE=mock` (mặc định) hiện thông tin chuyển khoản mẫu và nút "xác nhận (thử nghiệm)" bật Pro 30 ngày, không thu tiền. Mọi lần bật Pro được ghi vào bảng `payments`.
+- **Thanh toán:** `BILLING_MODE=mock` (mặc định) hiện thông tin chuyển khoản mẫu và nút "xác nhận (thử nghiệm)" bật Pro 30 ngày, không thu tiền. Khi đặt `BILLING_MODE=live`, điền `BANK_NAME`, `BANK_ACCOUNT`, `BANK_HOLDER` và (tuỳ chọn) `BANK_BIN` (ví dụ `MB`, `VCB`, `970422`) để hiện mã VietQR thật. Mọi lần bật Pro được ghi vào bảng `payments`.
 
 **Telegram cho người dùng app:** trong mục Telegram, người dùng Pro bấm "Liên kết Telegram", mở bot và bấm Start (mã một lần, hiệu lực 15 phút, chỉ nhận trong chat riêng). Sau mỗi lượt quét, mỗi người nhận tối đa 5 job mới hợp hồ sơ của họ. Channel chung (`TELEGRAM_CHANNEL_ID`) nhận một bản tin mỗi ngày sau `CHANNEL_DIGEST_HOUR` giờ (giờ Việt Nam): tối đa 15 job nhận người Việt, chia theo lĩnh vực, kèm link đăng ký. Bot phải là admin của channel. Thông báo cũ qua `TELEGRAM_CHAT_ID` vẫn chạy cho tới khi bạn xoá biến đó.
 
@@ -174,7 +175,7 @@ Lưu ý: số giờ chạy miễn phí của Render tính chung cho cả tài kh
 
 ### Dọn dữ liệu
 
-Sau mỗi lượt quét, job ở tab Mới / Đã ẩn mà không nguồn nào còn đăng trong `retentionDays` ngày (mặc định 60, trong `server/config.json`) sẽ bị xoá để database không vượt gói miễn phí. Job đã **Lưu** hoặc **Đã nộp** được giữ lại cùng kết quả AI.
+Sau mỗi lượt quét, job ở tab Mới / Đã ẩn mà không nguồn nào còn đăng trong `retentionDays` ngày (mặc định 60, trong `server/config.json`) sẽ bị xoá để database không vượt gói miễn phí; đồng thời server cũng dọn các `sessions` hết hạn, `user_tokens` đã dùng/hết hạn, `daily_usage` cũ hơn 7 ngày và `ai_usage` cũ hơn 90 ngày. Job đã **Lưu** hoặc **Đã nộp** được giữ lại cùng kết quả AI.
 
 ## Chỉnh cho đúng ý bạn — `server/config.json`
 

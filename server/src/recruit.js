@@ -8,18 +8,18 @@
 // Applying shares the applicant's name, email, profile text and (if they tick
 // it) their CV with that employer only.
 import { randomUUID } from 'node:crypto';
-import { q, withTx } from './db.js';
+import { q, withTx, consumeDailyQuota } from './db.js';
 import { getProfile, profileText, getCv } from './profiles.js';
 import { findUserById } from './accounts.js';
 import { requireUser, HttpError } from './routes-account.js';
-import { send, readJson, limiter } from './http.js';
+import { send, readJson } from './http.js';
 import { sendApplicationEmail } from './email.js';
 
 const POST_DAYS = 30;
 const MAX_OPEN_POSTS = 5;
+const APPLIES_PER_DAY = 20;
 const KINDS = ['Freelance (trọn gói)', 'Freelance (theo giờ)', 'Part-time remote', 'Full-time remote'];
 const APP_STATUSES = ['sent', 'viewed', 'shortlisted', 'rejected'];
-const applies = limiter(20, 24 * 3600000);
 const now = () => new Date().toISOString();
 const jobIdOf = (postId) => `jobradar:${postId}`;
 
@@ -231,7 +231,7 @@ async function route(req, res, url, path, ctx) {
       if (body.consent !== true) throw new HttpError(400, 'Bạn cần đồng ý chia sẻ hồ sơ với nhà tuyển dụng.');
       const message = String(body.message ?? '').trim().slice(0, 4000);
       if (message.length < 20) throw new HttpError(400, 'Lời nhắn cần ít nhất 20 ký tự: giới thiệu ngắn vì sao bạn hợp với việc này.');
-      if (!applies.hit(user.id)) throw new HttpError(429, 'Bạn đã ứng tuyển 20 lần hôm nay. Thử lại vào ngày mai.');
+      if (!(await consumeDailyQuota(user.id, 'apply', APPLIES_PER_DAY))) throw new HttpError(429, 'Bạn đã ứng tuyển 20 lần hôm nay. Thử lại vào ngày mai.');
       const profile = await getProfile(user.id);
       const shareCv = Boolean(body.shareCv && profile.cv_name);
       const t = now();

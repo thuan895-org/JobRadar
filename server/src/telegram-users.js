@@ -42,10 +42,12 @@ export async function saveUserTelegramSettings(userId, settings) {
 }
 
 async function markUserNotified(userId, jobIds) {
-  for (const jobId of jobIds) {
-    await q(`INSERT INTO user_jobs (user_id, job_id, notified, updated_at) VALUES ($1, $2, TRUE, $3)
-      ON CONFLICT (user_id, job_id) DO UPDATE SET notified = TRUE`, [userId, jobId, now()]);
-  }
+  if (!jobIds.length) return;
+  await q(`
+    INSERT INTO user_jobs (user_id, job_id, notified, updated_at)
+    SELECT $1, unnest($2::text[]), TRUE, $3
+    ON CONFLICT (user_id, job_id) DO UPDATE SET notified = TRUE
+  `, [userId, jobIds, now()]);
 }
 
 /** Jobs this user has not been told about yet, posted within maxAgeHours and after they linked Telegram, best first. */
@@ -66,46 +68,59 @@ async function pendingForUser(user, config) {
     .sort((a, b) => b.score - a.score);
 }
 
+const NOTIFY_CONCURRENCY = 5; // Telegram allows ~1 msg/s per chat and ~30 msg/s globally
+
+async function notifyOneUser(user, config, appUrl) {
+  let sent = 0;
+  try {
+    const jobs = await pendingForUser(user, config);
+    const s = userTelegramSettings(user);
+    if (inQuietHours(s)) {
+      if (jobs.length && !s.held) await saveUserTelegramSettings(user.id, { ...s, held: true });
+      return 0;
+    }
+    if (s.held) {
+      if (jobs.length) {
+        await sendTelegram(formatDigest(jobs, `${appUrl}/app/`), user.telegram_chat_id);
+        await markUserNotified(user.id, jobs.map((j) => j.id));
+        sent += jobs.length;
+      }
+      await saveUserTelegramSettings(user.id, { ...s, held: false });
+      return sent;
+    }
+    for (const job of jobs.slice(0, MAX_PER_USER)) {
+      await sendTelegram(formatJob(job, `${appUrl}/app/`), user.telegram_chat_id);
+      await markUserNotified(user.id, [job.id]);
+      sent++;
+      await wait(1100);
+    }
+    const rest = jobs.slice(MAX_PER_USER);
+    if (rest.length) {
+      await sendTelegram(`…và còn <b>${rest.length}</b> job phù hợp khác. Xem tại ${appUrl}/app/`, user.telegram_chat_id);
+      await markUserNotified(user.id, rest.map((j) => j.id));
+    }
+  } catch (err) {
+    // A blocked bot or a deleted chat must not stop the others; unsent jobs are retried next scan.
+    console.error(`[telegram] alerts for one user failed: ${err.message}`);
+    if (/blocked by the user|chat not found/i.test(err.description ?? '')) await unlinkChat(user.id);
+  }
+  return sent;
+}
+
 /** After a scan: personal alerts for every linked trial/Pro user. Quiet hours hold jobs for a morning list. */
 export async function notifyUsers(config, appUrl) {
   if (!telegramConfigured() && !process.env.TELEGRAM_BOT_TOKEN) return { users: 0, sent: 0 };
   const { rows: users } = await q('SELECT * FROM users WHERE telegram_chat_id IS NOT NULL');
+  const proUsers = users.filter(hasPro);
   let sent = 0;
-  for (const user of users) {
-    if (!hasPro(user)) continue;
-    try {
-      const jobs = await pendingForUser(user, config);
-      const s = userTelegramSettings(user);
-      if (inQuietHours(s)) {
-        if (jobs.length && !s.held) await saveUserTelegramSettings(user.id, { ...s, held: true });
-        continue;
-      }
-      if (s.held) {
-        if (jobs.length) {
-          await sendTelegram(formatDigest(jobs, `${appUrl}/app/`), user.telegram_chat_id);
-          await markUserNotified(user.id, jobs.map((j) => j.id));
-          sent += jobs.length;
-        }
-        await saveUserTelegramSettings(user.id, { ...s, held: false });
-        continue;
-      }
-      for (const job of jobs.slice(0, MAX_PER_USER)) {
-        await sendTelegram(formatJob(job, `${appUrl}/app/`), user.telegram_chat_id);
-        await markUserNotified(user.id, [job.id]);
-        sent++;
-        await wait(1100);
-      }
-      const rest = jobs.slice(MAX_PER_USER);
-      if (rest.length) {
-        await sendTelegram(`…và còn <b>${rest.length}</b> job phù hợp khác. Xem tại ${appUrl}/app/`, user.telegram_chat_id);
-        await markUserNotified(user.id, rest.map((j) => j.id));
-      }
-    } catch (err) {
-      // A blocked bot or a deleted chat must not stop the others; unsent jobs are retried next scan.
-      console.error(`[telegram] alerts for one user failed: ${err.message}`);
-      if (/blocked by the user|chat not found/i.test(err.description ?? '')) await unlinkChat(user.id);
+  let idx = 0;
+  const workers = Array.from({ length: Math.min(NOTIFY_CONCURRENCY, proUsers.length) }, async () => {
+    while (idx < proUsers.length) {
+      const user = proUsers[idx++];
+      sent += await notifyOneUser(user, config, appUrl);
     }
-  }
+  });
+  await Promise.all(workers);
   return { users: users.length, sent };
 }
 
