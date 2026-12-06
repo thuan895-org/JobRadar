@@ -26,9 +26,14 @@ globalThis.fetch = async (url, init) => {
   }
   if (url === 'https://oauth2.googleapis.com/token') {
     const form = new URLSearchParams(init.body);
-    const who = { 'code-new': { sub: 'g-new', email: 'google.user@gmail.com', name: 'Google User' }, 'code-link': { sub: 'g-link', email: 'pw.user@test.vn', name: 'PW' } }[form.get('code')];
+    const who = {
+      'code-new': { sub: 'g-new', email: 'google.user@gmail.com', name: 'Google User' },
+      'code-link': { sub: 'g-link', email: 'pw.user@test.vn', name: 'PW' },
+      'code-takeover': { sub: 'g-victim', email: 'victim@gmail.com', name: 'Real Victim' },
+      'code-expired': { sub: 'g-exp', email: 'exp@gmail.com', name: 'Expired', exp: Math.floor(Date.now() / 1000) - 3600 },
+    }[form.get('code')];
     if (!who || !form.get('code_verifier') || form.get('client_secret') !== 'gsecret') return new Response('{"error":"invalid_grant"}', { status: 400 });
-    const claims = { iss: 'https://accounts.google.com', aud: 'gid.apps.googleusercontent.com', email_verified: true, ...who };
+    const claims = { iss: 'https://accounts.google.com', aud: 'gid.apps.googleusercontent.com', email_verified: true, exp: Math.floor(Date.now() / 1000) + 3600, ...who };
     const idt = ['e30', Buffer.from(JSON.stringify(claims)).toString('base64url'), 'sig'].join('.');
     return new Response(JSON.stringify({ id_token: idt, access_token: 'x' }), { status: 200 });
   }

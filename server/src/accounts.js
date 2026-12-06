@@ -4,7 +4,7 @@
 // used to log in.
 import { randomBytes, randomUUID, scrypt as scryptCb, createHash, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
-import { q } from './db.js';
+import { q, withTx } from './db.js';
 
 const scrypt = promisify(scryptCb);
 
@@ -114,8 +114,35 @@ export async function acceptTerms(id) {
   return updateUser(id, { terms_version: TERMS_VERSION, terms_accepted_at: now() });
 }
 
+export async function exportUserData(user) {
+  const [profile, jobs, applications, jobPosts, payments] = await Promise.all([
+    q(`SELECT skills, exclude_terms, min_budget_usd, region_only, summary, answers, cv_name, cv_mime, cv_text, ai_consent_at, updated_at FROM user_profiles WHERE user_id = $1`, [user.id]),
+    q(`SELECT job_id, status, ai_score, ai_reason, ai_flags, ai_scam, ai_checked_at, apply_kit, updated_at FROM user_jobs WHERE user_id = $1 ORDER BY updated_at DESC`, [user.id]),
+    q(`SELECT id, post_id, message, share_cv, status, created_at, updated_at FROM applications WHERE applicant_id = $1 ORDER BY created_at DESC`, [user.id]),
+    q(`SELECT id, title, company, company_url, description, skills, kind, budget_text, apply_mode, apply_url, contact_email, status, created_at, updated_at FROM job_posts WHERE employer_id = $1 ORDER BY created_at DESC`, [user.id]),
+    q(`SELECT id, amount_vnd, days, method, status, note, created_at FROM payments WHERE user_id = $1 ORDER BY created_at DESC`, [user.id]),
+  ]);
+  return {
+    exportedAt: new Date().toISOString(),
+    account: publicUser(user),
+    termsAcceptedAt: user.terms_accepted_at,
+    termsVersion: user.terms_version,
+    profile: profile.rows[0] ?? null,
+    jobs: jobs.rows,
+    applications: applications.rows,
+    jobPosts: jobPosts.rows,
+    payments: payments.rows,
+  };
+}
+
 export async function deleteUser(id) {
-  await q('DELETE FROM users WHERE id = $1', [id]); // sessions and tokens go with it (ON DELETE CASCADE)
+  await withTx(async (tx) => {
+    // Close any live feed jobs created by this user's employer posts so they leave feeds immediately.
+    await tx(`UPDATE jobs SET flag = 'closed' WHERE id IN (SELECT job_id FROM job_posts WHERE employer_id = $1 AND job_id IS NOT NULL)`, [id]);
+    // Keep aggregate AI cost metrics without retaining the deleted user's identifier.
+    await tx('UPDATE ai_usage SET user_id = NULL WHERE user_id = $1', [id]);
+    await tx('DELETE FROM users WHERE id = $1', [id]); // sessions, tokens, profile, user_jobs, job_posts, applications cascade
+  });
 }
 
 export async function listUsers(limit = 500) {

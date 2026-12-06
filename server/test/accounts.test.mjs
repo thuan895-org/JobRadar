@@ -56,6 +56,10 @@ r = await a.call('POST', '/api/auth/login', { email: 'PW.USER@test.vn', password
 check('right password logs in', r.status === 200 && a.jar.has('jr_user'));
 r = await fetch(B + '/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'email=pw.user@test.vn&password=x' });
 check('a form post (cross-site style) is refused', r.status === 415);
+r = await fetch(B + '/api/auth/logout', { method: 'POST', headers: { Origin: 'https://evil.example' } });
+check('a cross-origin bodyless POST is refused (CSRF)', r.status === 403);
+r = await fetch(B + '/api/auth/logout', { method: 'POST', headers: { 'Sec-Fetch-Site': 'cross-site' } });
+check('a Sec-Fetch-Site: cross-site POST is refused (CSRF)', r.status === 403);
 
 console.log('\n== Forgot / reset password ==');
 r = await agent().call('POST', '/api/auth/forgot', { email: 'nobody@test.vn' });
@@ -98,23 +102,43 @@ r = await l.call('GET', `/api/auth/google/callback?code=code-link&state=${state3
 r = await l.call('GET', '/api/auth/me');
 check('Google sign-in with an existing email links to that account', r.data.user.email === 'pw.user@test.vn' && r.data.user.googleLinked && r.data.user.hasPassword);
 
+// Pre-account takeover defense: unverified password signup is stripped when the real Google owner signs in.
+const attacker = agent();
+await attacker.call('POST', '/api/auth/signup', { name: 'Attacker', email: 'victim@gmail.com', password: 'attacker password', acceptTerms: true });
+const victim = agent();
+r = await victim.call('GET', '/api/auth/google/start');
+const state4 = new URL(r.headers.get('location')).searchParams.get('state');
+r = await victim.call('GET', `/api/auth/google/callback?code=code-takeover&state=${state4}`);
+const victimMe = await victim.call('GET', '/api/auth/me');
+check('Google sign-in on unverified password account clears password and verifies email', victimMe.status === 200 && victimMe.data.user.googleLinked && victimMe.data.user.emailVerified && !victimMe.data.user.hasPassword);
+check('…and revokes the unverified account’s existing sessions', (await attacker.call('GET', '/api/auth/me')).status === 401);
+check('…and blocks the old password from logging in', (await agent().call('POST', '/api/auth/login', { email: 'victim@gmail.com', password: 'attacker password' })).status === 400);
+
+const expAgent = agent();
+r = await expAgent.call('GET', '/api/auth/google/start');
+const state5 = new URL(r.headers.get('location')).searchParams.get('state');
+r = await expAgent.call('GET', `/api/auth/google/callback?code=code-expired&state=${state5}`);
+check('an expired Google id_token is refused', r.headers.get('location') === '/app/login?error=google' && !expAgent.jar.has('jr_user'));
+
 console.log('\n== Admin ==');
 r = await l.call('GET', '/api/admin/users');
 check('a normal user cannot list users', r.status === 403);
 const ad = agent();
 await ad.call('POST', '/api/auth/signup', { name: 'Admin', email: 'admin@test.vn', password: 'admin password', acceptTerms: true });
 r = await ad.call('GET', '/api/admin/users');
-check('ADMIN_EMAILS user sees all users', r.status === 200 && r.data.users.filter((u) => u.email !== 'free@test.vn').length === 3, r.data.users?.map((u) => `${u.email}:${u.role}`).join(', '));
+check('ADMIN_EMAILS user sees all users', r.status === 200 && r.data.users.filter((u) => u.email !== 'free@test.vn').length === 4, r.data.users?.map((u) => `${u.email}:${u.role}`).join(', '));
+r = await ad.call('GET', '/api/admin/posts/%E0%A4%A');
+check('malformed percent-encoding returns 400 instead of 500', r.status === 400);
 
 console.log('\n== Export and delete ==');
 r = await g.call('GET', '/api/me/export');
-check('export downloads my data as a file', r.status === 200 && r.headers.get('content-disposition').includes('attachment') && r.data.account.email === 'google.user@gmail.com');
+check('export downloads full PDPD data bundle as a file', r.status === 200 && r.headers.get('content-disposition').includes('attachment') && r.data.account.email === 'google.user@gmail.com' && 'profile' in r.data && Array.isArray(r.data.jobs) && Array.isArray(r.data.applications) && Array.isArray(r.data.jobPosts) && Array.isArray(r.data.payments));
 r = await g.call('POST', '/api/me/delete', { confirmEmail: 'wrong@x.vn' });
 check('delete needs the right email', r.status === 400);
 r = await g.call('POST', '/api/me/delete', { confirmEmail: 'Google.User@gmail.com' });
 check('account deleted and logged out', r.status === 200 && (await g.call('GET', '/api/auth/me')).status === 401);
 r = await ad.call('GET', '/api/admin/users');
-check('the deleted user is gone', r.data.users.filter((u) => u.email !== 'free@test.vn').length === 2);
+check('the deleted user is gone', r.data.users.filter((u) => u.email !== 'free@test.vn').length === 3);
 
 console.log('\n== Old page untouched ==');
 r = await agent().call('GET', '/api/jobs');

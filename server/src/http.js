@@ -11,24 +11,27 @@ export function redirect(res, location, headers = {}) {
   res.end();
 }
 
-export async function readRaw(req, limit = 10000) {
-  let raw = '';
+export async function readRaw(req, limit = 16384) {
+  const chunks = [];
+  let size = 0;
   for await (const chunk of req) {
-    raw += chunk;
-    if (raw.length > limit) throw Object.assign(new Error('body too large'), { status: 413 });
+    const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    size += buf.length;
+    if (size > limit) throw Object.assign(new Error('body too large'), { status: 413 });
+    chunks.push(buf);
   }
-  return raw;
+  return Buffer.concat(chunks).toString('utf8');
 }
 
 /**
  * Reads a JSON body. Requiring the JSON content type also blocks cross-site
  * form posts: a browser cannot send it to another site without CORS approval.
  */
-export async function readJson(req) {
+export async function readJson(req, limit = 16384) {
   if (!String(req.headers['content-type'] ?? '').startsWith('application/json')) {
     throw Object.assign(new Error('Content-Type must be application/json'), { status: 415 });
   }
-  const raw = await readRaw(req);
+  const raw = await readRaw(req, limit);
   try {
     return raw ? JSON.parse(raw) : {};
   } catch {
@@ -54,28 +57,70 @@ export function cookie(req, name, value, maxAgeSeconds) {
 }
 
 export function clientIp(req) {
-  return (req.headers['x-forwarded-for'] ?? '').split(',')[0].trim() || req.socket.remoteAddress;
+  const hops = Math.max(0, Number(process.env.TRUST_PROXY_HOPS ?? 1) || 0);
+  const xff = String(req.headers['x-forwarded-for'] ?? '')
+    .split(',').map((s) => s.trim()).filter(Boolean);
+  if (hops > 0 && xff.length) return xff[Math.max(0, xff.length - hops)];
+  return req.socket.remoteAddress || '';
 }
 
 /** Counts attempts per key; `hit` returns false once `max` is reached within the window. */
-export function limiter(max, windowMs) {
+export function limiter(max, windowMs, maxKeys = 5000) {
   const seen = new Map(); // key -> { n, until }
   return {
     hit(key) {
       const now = Date.now();
-      if (seen.size > 5000) for (const [k, v] of seen) if (v.until <= now) seen.delete(k);
       const e = seen.get(key);
-      if (!e || e.until <= now) {
-        seen.set(key, { n: 1, until: now + windowMs });
-        return true;
+      if (e && e.until > now) {
+        e.n++;
+        return e.n <= max;
       }
-      e.n++;
-      return e.n <= max;
+      if (e) seen.delete(key);
+      if (seen.size >= maxKeys) {
+        for (const [k, v] of seen) if (v.until <= now) seen.delete(k);
+        while (seen.size >= maxKeys) seen.delete(seen.keys().next().value);
+      }
+      seen.set(key, { n: 1, until: now + windowMs });
+      return true;
     },
     reset(key) {
       seen.delete(key);
     },
   };
+}
+
+/** Decodes a URL path segment, throwing 400 instead of 500 on malformed percent-encoding. */
+export function decodeParam(value) {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    throw Object.assign(new Error('bad url'), { status: 400 });
+  }
+}
+
+/**
+ * Blocks cross-site state-changing requests even on bodyless POST endpoints
+ * that do not go through readJson(). Non-browser clients omit Origin/Sec-Fetch-Site.
+ */
+export function checkSameOrigin(req) {
+  if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS') return;
+  const fetchSite = String(req.headers['sec-fetch-site'] ?? '').toLowerCase();
+  if (fetchSite === 'cross-site') {
+    throw Object.assign(new Error('Cross-site request blocked.'), { status: 403 });
+  }
+  const origin = req.headers.origin;
+  if (origin) {
+    let originHost = '';
+    try {
+      originHost = new URL(origin).host.toLowerCase();
+    } catch {
+      throw Object.assign(new Error('Invalid Origin header.'), { status: 403 });
+    }
+    const host = String(req.headers['x-forwarded-host'] ?? req.headers.host ?? '').split(',')[0].trim().toLowerCase();
+    if (host && originHost !== host) {
+      throw Object.assign(new Error('Cross-site request blocked.'), { status: 403 });
+    }
+  }
 }
 
 /** Reads a binary body (an uploaded file) up to `limit` bytes. */

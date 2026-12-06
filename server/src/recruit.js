@@ -8,7 +8,7 @@
 // Applying shares the applicant's name, email, profile text and (if they tick
 // it) their CV with that employer only.
 import { randomUUID } from 'node:crypto';
-import { q } from './db.js';
+import { q, withTx } from './db.js';
 import { getProfile, profileText, getCv } from './profiles.js';
 import { findUserById } from './accounts.js';
 import { requireUser, HttpError } from './routes-account.js';
@@ -72,22 +72,25 @@ export async function openPost(id) {
 
 /** Admin approval: the post becomes a job everyone can see, verified, for 30 days. */
 export async function approvePost(id, appUrl) {
-  const p = await getPost(id);
-  if (!p || p.status !== 'pending') return null;
-  const t = now();
-  const expires = new Date(Date.now() + POST_DAYS * 864e5).toISOString();
-  const jobId = jobIdOf(p.id);
-  const budget = p.budget_text || (p.budget_min_usd || p.budget_max_usd ? `$${p.budget_min_usd ?? ''}${p.budget_max_usd ? `–$${p.budget_max_usd}` : '+'}` : '');
-  await q(`
-    INSERT INTO jobs (id, source, title, company, url, description, tags, kind, location, budget_text, budget_min_usd, budget_max_usd,
-      posted_at, score, matched, region_ok, status, first_seen, last_seen, notified, language, flag)
-    VALUES ($1, 'JobRadar', $2, $3, $4, $5, $6, $7, 'Remote · Vietnam', $8, $9, $10, $11, 0, '[]', TRUE, 'new', $11, $11, TRUE, 'vi', 'verified')
-    ON CONFLICT (id) DO UPDATE SET title = excluded.title, description = excluded.description, tags = excluded.tags, kind = excluded.kind,
-      budget_text = excluded.budget_text, budget_min_usd = excluded.budget_min_usd, budget_max_usd = excluded.budget_max_usd,
-      posted_at = excluded.posted_at, first_seen = excluded.first_seen, last_seen = excluded.last_seen, flag = 'verified'
-  `, [jobId, p.title, p.company, `${appUrl}/viec-lam/${p.id}`, p.description, JSON.stringify(p.skills ?? []), p.kind, budget, p.budget_min_usd, p.budget_max_usd, t]);
-  await q(`UPDATE job_posts SET status = 'approved', job_id = $2, approved_at = $3, expires_at = $4, reject_reason = NULL, updated_at = $3 WHERE id = $1`, [id, jobId, t, expires]);
-  return getPost(id);
+  return withTx(async (tx) => {
+    const { rows } = await tx('SELECT * FROM job_posts WHERE id = $1 FOR UPDATE', [id]);
+    const p = rows[0];
+    if (!p || p.status !== 'pending') return null;
+    const t = now();
+    const expires = new Date(Date.now() + POST_DAYS * 864e5).toISOString();
+    const jobId = jobIdOf(p.id);
+    const budget = p.budget_text || (p.budget_min_usd || p.budget_max_usd ? `$${p.budget_min_usd ?? ''}${p.budget_max_usd ? `–$${p.budget_max_usd}` : '+'}` : '');
+    await tx(`
+      INSERT INTO jobs (id, source, title, company, url, description, tags, kind, location, budget_text, budget_min_usd, budget_max_usd,
+        posted_at, score, matched, region_ok, status, first_seen, last_seen, notified, language, flag)
+      VALUES ($1, 'JobRadar', $2, $3, $4, $5, $6, $7, 'Remote · Vietnam', $8, $9, $10, $11, 0, '[]', TRUE, 'new', $11, $11, TRUE, 'vi', 'verified')
+      ON CONFLICT (id) DO UPDATE SET title = excluded.title, description = excluded.description, tags = excluded.tags, kind = excluded.kind,
+        budget_text = excluded.budget_text, budget_min_usd = excluded.budget_min_usd, budget_max_usd = excluded.budget_max_usd,
+        posted_at = excluded.posted_at, first_seen = excluded.first_seen, last_seen = excluded.last_seen, flag = 'verified'
+    `, [jobId, p.title, p.company, `${appUrl}/viec-lam/${p.id}`, p.description, JSON.stringify(p.skills ?? []), p.kind, budget, p.budget_min_usd, p.budget_max_usd, t]);
+    const updated = await tx(`UPDATE job_posts SET status = 'approved', job_id = $2, approved_at = $3, expires_at = $4, reject_reason = NULL, updated_at = $3 WHERE id = $1 RETURNING *`, [id, jobId, t, expires]);
+    return updated.rows[0] ?? null;
+  });
 }
 
 export async function rejectPost(id, reason) {
@@ -97,11 +100,14 @@ export async function rejectPost(id, reason) {
 
 /** Closes a post: its job leaves every "new" list; people who saved it still see it, marked closed. */
 export async function closePost(id) {
-  const p = await getPost(id);
-  if (!p) return false;
-  await q(`UPDATE job_posts SET status = 'closed', updated_at = $2 WHERE id = $1`, [id, now()]);
-  if (p.job_id) await q(`UPDATE jobs SET flag = 'closed' WHERE id = $1`, [p.job_id]);
-  return true;
+  return withTx(async (tx) => {
+    const { rows } = await tx('SELECT * FROM job_posts WHERE id = $1 FOR UPDATE', [id]);
+    const p = rows[0];
+    if (!p) return false;
+    await tx(`UPDATE job_posts SET status = 'closed', updated_at = $2 WHERE id = $1`, [id, now()]);
+    if (p.job_id) await tx(`UPDATE jobs SET flag = 'closed' WHERE id = $1`, [p.job_id]);
+    return true;
+  });
 }
 
 /** Run after each scan: posts past their 30 days close themselves. */
@@ -153,7 +159,7 @@ async function route(req, res, url, path, ctx) {
     return send(res, 200, { posts: rows.map((p) => ({ ...publicPost(p), applicants: p.applicants, unread: p.unread, rejectReason: p.reject_reason, contactEmail: p.contact_email })) });
   }
   if (method === 'POST' && path === '/api/employer/posts') {
-    const p = cleanPost(await readJson(req));
+    const p = cleanPost(await readJson(req, 65536));
     const { rows } = await q(`SELECT COUNT(*)::int AS n FROM job_posts WHERE employer_id = $1 AND status IN ('pending', 'approved')`, [user.id]);
     if (rows[0].n >= MAX_OPEN_POSTS) throw new HttpError(400, `Bạn đang có ${MAX_OPEN_POSTS} tin chờ duyệt hoặc đang mở. Đóng bớt tin cũ để đăng thêm.`);
     const id = randomUUID().replace(/-/g, '').slice(0, 12);
@@ -178,7 +184,7 @@ async function route(req, res, url, path, ctx) {
     if (method === 'POST' && !mine[2]) {
       // Editing sends the post back for review, unless it is closed.
       if (post.status === 'closed') throw new HttpError(400, 'Tin đã đóng, hãy đăng tin mới.');
-      const p = cleanPost(await readJson(req));
+      const p = cleanPost(await readJson(req, 65536));
       await q(`UPDATE job_posts SET title=$2, company=$3, company_url=$4, description=$5, skills=$6, kind=$7, budget_text=$8, budget_min_usd=$9, budget_max_usd=$10,
         apply_mode=$11, apply_url=$12, contact_email=$13, status='pending', reject_reason=NULL, updated_at=$14 WHERE id=$1`,
       [post.id, p.title, p.company, p.company_url, p.description, JSON.stringify(p.skills), p.kind, p.budget_text, p.budget_min_usd, p.budget_max_usd,
@@ -229,11 +235,18 @@ async function route(req, res, url, path, ctx) {
       const profile = await getProfile(user.id);
       const shareCv = Boolean(body.shareCv && profile.cv_name);
       const t = now();
-      await q(`INSERT INTO applications (id, post_id, applicant_id, message, share_cv, profile_snapshot, status, created_at, updated_at)
-        VALUES ($1, $2, $3, $4, $5, $6, 'sent', $7, $7)`, [randomUUID(), post.id, user.id, message, shareCv, profileText(profile, user).slice(0, 8000), t]);
-      // The candidate marks it applied in their own feed too.
-      await q(`INSERT INTO user_jobs (user_id, job_id, status, updated_at) VALUES ($1, $2, 'applied', $3)
-        ON CONFLICT (user_id, job_id) DO UPDATE SET status = 'applied', updated_at = excluded.updated_at`, [user.id, post.job_id, t]);
+      try {
+        await withTx(async (tx) => {
+          await tx(`INSERT INTO applications (id, post_id, applicant_id, message, share_cv, profile_snapshot, status, created_at, updated_at)
+            VALUES ($1, $2, $3, $4, $5, $6, 'sent', $7, $7)`, [randomUUID(), post.id, user.id, message, shareCv, profileText(profile, user).slice(0, 8000), t]);
+          // The candidate marks it applied in their own feed too.
+          await tx(`INSERT INTO user_jobs (user_id, job_id, status, updated_at) VALUES ($1, $2, 'applied', $3)
+            ON CONFLICT (user_id, job_id) DO UPDATE SET status = 'applied', updated_at = excluded.updated_at`, [user.id, post.job_id, t]);
+        });
+      } catch (err) {
+        if (err.code === '23505') throw new HttpError(409, 'Bạn đã ứng tuyển tin này.');
+        throw err;
+      }
       const employer = await findUserById(post.employer_id);
       const to = post.contact_email || employer?.email;
       if (to) await sendApplicationEmail(to, post.title, `${ctx.appUrl}/app/employer/${post.id}`, ctx.isLocal).catch((err) => console.error(`[email] ${err.message}`));

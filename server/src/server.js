@@ -15,6 +15,7 @@ import { serveApp } from './static.js';
 import { linkChat } from './telegram-users.js';
 import { handlePublicPages } from './public-pages.js';
 import { handleRecruitRoutes } from './recruit.js';
+import { clientIp, readRaw, decodeParam, checkSameOrigin } from './http.js';
 
 loadEnv();
 const config = loadConfig();
@@ -64,9 +65,6 @@ function sessionCookie(req, value, maxAgeSeconds) {
 
 // Slows down password guessing: 10 wrong tries per IP per 15 minutes.
 const failures = new Map(); // ip -> { n, until }
-function clientIp(req) {
-  return (req.headers['x-forwarded-for'] ?? '').split(',')[0].trim() || req.socket.remoteAddress;
-}
 
 const loginPage = (error = '') => `<!doctype html><html lang="vi"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>JobRadar</title>
@@ -85,15 +83,6 @@ const kitInflight = new Map(); // id -> Promise<kit>
 function send(res, code, body, type = 'application/json; charset=utf-8', headers = {}) {
   res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store', ...headers });
   res.end(type.startsWith('application/json') ? JSON.stringify(body) : body);
-}
-
-async function readRaw(req) {
-  let raw = '';
-  for await (const chunk of req) {
-    raw += chunk;
-    if (raw.length > 10000) throw new Error('body too large');
-  }
-  return raw;
 }
 
 async function readBody(req) {
@@ -164,6 +153,9 @@ const server = createServer(async (req, res) => {
       return send(res, 200, { ok: true });
     }
 
+    // Block cross-site state-changing requests uniformly across all routes.
+    checkSameOrigin(req);
+
     // Accounts (new apps) and the built apps themselves: they have their own login.
     if (await handleAccountRoutes(req, res, url, { appUrl: appUrl(config), isLocal: !PUBLIC })) return;
     if (await handleFeedRoutes(req, res, url, { config })) return;
@@ -191,7 +183,7 @@ const server = createServer(async (req, res) => {
         return send(res, 401, loginPage('Sai mật khẩu.'), 'text/html; charset=utf-8');
       }
     }
-    if (url.pathname === '/logout') {
+    if (req.method === 'POST' && url.pathname === '/logout') {
       return send(res, 303, '', 'text/plain', { Location: '/login', 'Set-Cookie': sessionCookie(req, '', 0) });
     }
 
@@ -205,9 +197,10 @@ const server = createServer(async (req, res) => {
     }
     if (req.method === 'GET' && url.pathname === '/api/jobs') {
       const p = url.searchParams;
+      const rawMin = Number(p.get('minScore') ?? 0);
       const jobs = await listJobs({
         status: STATUSES.has(p.get('status')) || p.get('status') === 'all' ? p.get('status') : 'new',
-        minScore: Number(p.get('minScore') ?? 0),
+        minScore: Number.isFinite(rawMin) ? rawMin : 0,
         source: p.get('source') ?? '',
         q: (p.get('q') ?? '').slice(0, 100),
         regionOnly: p.get('regionOnly') === '1',
@@ -222,7 +215,7 @@ const server = createServer(async (req, res) => {
     }
     const m = url.pathname.match(/^\/api\/jobs\/(.+)\/(status|ai-score|apply-kit)$/);
     if (req.method === 'POST' && m) {
-      const id = decodeURIComponent(m[1]);
+      const id = decodeParam(m[1]);
       if (m[2] === 'status') {
         const { status } = await readBody(req);
         if (!STATUSES.has(status)) return send(res, 400, { error: 'bad status' });
@@ -292,8 +285,8 @@ const server = createServer(async (req, res) => {
     }
     send(res, 404, { error: 'not found' });
   } catch (err) {
-    console.error(err);
-    send(res, 500, { error: err.message });
+    if (!err.status) console.error(err);
+    send(res, err.status ?? 500, { error: err.message });
   }
 });
 

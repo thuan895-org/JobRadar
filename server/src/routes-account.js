@@ -5,10 +5,10 @@ import { randomBytes, createHash } from 'node:crypto';
 import {
   TERMS_VERSION, SESSION_DAYS, MIN_PASSWORD, normalizeEmail, validEmail, hashPassword, checkPassword,
   publicUser, findUserByEmail, findUserById, findUserByGoogle, createUser, updateUser, acceptTerms,
-  deleteUser, listUsers, createSession, hasPro, userForSession, endSession, endAllSessions, createToken, useToken,
+  exportUserData, deleteUser, listUsers, createSession, hasPro, userForSession, endSession, endAllSessions, createToken, useToken,
 } from './accounts.js';
 import { emailConfigured, sendVerifyEmail, sendResetEmail } from './email.js';
-import { send, redirect, readJson, getCookie, cookie, clientIp, limiter } from './http.js';
+import { send, redirect, readJson, getCookie, cookie, clientIp, limiter, decodeParam } from './http.js';
 import { addProDays, checkoutInfo, billingMode, listPayments, PRO_DAYS } from './billing.js';
 import { telegramLink, unlinkChat, userTelegramSettings, saveUserTelegramSettings } from './telegram-users.js';
 import { saveTelegramSettings as checkSettings } from './settings.js';
@@ -95,19 +95,24 @@ async function googleCallback(req, res, url, ctx) {
   if (!state || !verifier || url.searchParams.get('state') !== state) return fail('state mismatch');
   if (!url.searchParams.get('code')) return fail(url.searchParams.get('error') ?? 'no code');
 
-  const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({
-      code: url.searchParams.get('code'),
-      client_id: process.env.GOOGLE_CLIENT_ID,
-      client_secret: process.env.GOOGLE_CLIENT_SECRET,
-      redirect_uri: `${ctx.appUrl}/api/auth/google/callback`,
-      grant_type: 'authorization_code',
-      code_verifier: verifier,
-    }),
-    signal: AbortSignal.timeout(15000),
-  });
+  let tokenRes;
+  try {
+    tokenRes = await fetch('https://oauth2.googleapis.com/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        code: url.searchParams.get('code'),
+        client_id: process.env.GOOGLE_CLIENT_ID,
+        client_secret: process.env.GOOGLE_CLIENT_SECRET,
+        redirect_uri: `${ctx.appUrl}/api/auth/google/callback`,
+        grant_type: 'authorization_code',
+        code_verifier: verifier,
+      }),
+      signal: AbortSignal.timeout(15000),
+    });
+  } catch (err) {
+    return fail(`token fetch failed: ${err?.message || err}`);
+  }
   const tokens = await tokenRes.json().catch(() => ({}));
   if (!tokenRes.ok || !tokens.id_token) return fail(`token endpoint HTTP ${tokenRes.status}: ${tokens.error ?? ''}`);
   // The ID token came straight from Google over TLS, in exchange for our secret,
@@ -119,14 +124,23 @@ async function googleCallback(req, res, url, ctx) {
     return fail('unreadable id_token');
   }
   if (claims.aud !== process.env.GOOGLE_CLIENT_ID || !['accounts.google.com', 'https://accounts.google.com'].includes(claims.iss)) return fail('wrong audience or issuer');
+  if (!Number.isFinite(Number(claims.exp)) || Number(claims.exp) * 1000 < Date.now() - 60000) return fail('expired id_token');
   if (!claims.sub || !claims.email || claims.email_verified !== true) return fail('email not verified by Google');
 
   let user = await findUserByGoogle(claims.sub);
   if (!user) {
     const existing = await findUserByEmail(claims.email);
-    user = existing
-      ? await updateUser(existing.id, { google_sub: claims.sub, email_verified: true })
-      : await createUser({ email: claims.email, name: claims.name ?? '', googleSub: claims.sub, emailVerified: true });
+    if (existing) {
+      if (existing.email_verified) {
+        user = await updateUser(existing.id, { google_sub: claims.sub });
+      } else {
+        // Prevent pre-account takeover: an unverified password account cannot keep access after the real Google owner claims the email.
+        await endAllSessions(existing.id);
+        user = await updateUser(existing.id, { google_sub: claims.sub, email_verified: true, password_hash: null });
+      }
+    } else {
+      user = await createUser({ email: claims.email, name: claims.name ?? '', googleSub: claims.sub, emailVerified: true });
+    }
   }
   redirect(res, '/app/', { 'Set-Cookie': [clear, await startSession(req, user)] });
 }
@@ -279,7 +293,7 @@ async function route(req, res, url, path, ctx) {
 
   if (method === 'GET' && path === '/api/me/export') {
     const user = await requireUser(req, { consent: false });
-    const data = { exportedAt: new Date().toISOString(), account: publicUser(user), termsAcceptedAt: user.terms_accepted_at, termsVersion: user.terms_version };
+    const data = await exportUserData(user);
     return send(res, 200, data, 'application/json; charset=utf-8', { 'Content-Disposition': 'attachment; filename="jobradar-du-lieu-cua-toi.json"' });
   }
 
@@ -358,7 +372,7 @@ async function route(req, res, url, path, ctx) {
     if (method === 'POST' && resolve) {
       const { action } = await readJson(req);
       if (!['scam', 'verified', 'dismiss', 'unflag'].includes(action)) throw new HttpError(400, 'Hành động không hợp lệ.');
-      if (!(await resolveReport(decodeURIComponent(resolve[1]), action, user.email))) throw new HttpError(404, 'Không tìm thấy báo cáo.');
+      if (!(await resolveReport(decodeParam(resolve[1]), action, user.email))) throw new HttpError(404, 'Không tìm thấy báo cáo.');
       return send(res, 200, { ok: true });
     }
     if (method === 'GET' && path === '/api/admin/job-posts') {
@@ -382,15 +396,15 @@ async function route(req, res, url, path, ctx) {
       return send(res, 200, { posts: await listPosts({ publishedOnly: false, limit: 500 }) });
     }
     if (method === 'POST' && path === '/api/admin/posts') {
-      return send(res, 201, { post: await createPost(await readJson(req), user.id) });
+      return send(res, 201, { post: await createPost(await readJson(req, 262144), user.id) });
     }
     if (method === 'POST' && path === '/api/admin/blog/preview') {
-      const { body } = await readJson(req);
+      const { body } = await readJson(req, 262144);
       return send(res, 200, { html: renderMarkdown(String(body ?? '').slice(0, 100000)) });
     }
     const post = path.match(/^\/api\/admin\/posts\/([^/]+)(\/remove)?$/);
     if (post) {
-      const id = decodeURIComponent(post[1]);
+      const id = decodeParam(post[1]);
       if (method === 'GET' && !post[2]) {
         const p = await getPost({ id });
         return p ? send(res, 200, { post: p }) : send(res, 404, { error: 'Không tìm thấy bài viết.' });
@@ -399,7 +413,7 @@ async function route(req, res, url, path, ctx) {
         return (await removePost(id)) ? send(res, 200, { ok: true }) : send(res, 404, { error: 'Không tìm thấy bài viết.' });
       }
       if (method === 'POST') {
-        const p = await updatePost(id, await readJson(req));
+        const p = await updatePost(id, await readJson(req, 262144));
         return p ? send(res, 200, { post: p }) : send(res, 404, { error: 'Không tìm thấy bài viết.' });
       }
     }
@@ -417,7 +431,7 @@ async function route(req, res, url, path, ctx) {
       const body = await readJson(req);
       const days = Math.round(Number(body.days));
       if (!(days >= 1 && days <= 366)) throw new HttpError(400, 'Số ngày từ 1 đến 366.');
-      const updated = await addProDays(decodeURIComponent(grant[1]), days, { method: 'admin', amountVnd: Math.max(0, Math.round(Number(body.amountVnd) || 0)), note: String(body.note ?? `by ${user.email}`) });
+      const updated = await addProDays(decodeParam(grant[1]), days, { method: 'admin', amountVnd: Math.max(0, Math.round(Number(body.amountVnd) || 0)), note: String(body.note ?? `by ${user.email}`) });
       if (!updated) throw new HttpError(404, 'Không tìm thấy người dùng.');
       return send(res, 200, { user: publicUser(updated) });
     }

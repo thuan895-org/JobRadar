@@ -34,7 +34,12 @@ export async function serveApp(req, res, url) {
     return true;
   }
   const dist = APPS[prefix];
-  const rel = decodeURIComponent(url.pathname.slice(prefix.length + 1));
+  let rel;
+  try {
+    rel = decodeURIComponent(url.pathname.slice(prefix.length + 1));
+  } catch {
+    return send(res, 400, { error: 'bad path' }), true;
+  }
   const target = normalize(join(dist, rel));
   if (target !== dist && !target.startsWith(dist + sep)) return send(res, 400, { error: 'bad path' }), true;
 

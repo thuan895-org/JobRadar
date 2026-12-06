@@ -113,7 +113,7 @@
       <div class="status-line" id="statusLine">Đang tải…</div>
       <button id="tgOpen" title="Giờ nghỉ và gửi tin thử">⚙️ Telegram</button>
       <button class="primary" id="refresh">Quét ngay</button>
-      <a id="logout" href="/logout" hidden>Đăng xuất</a>
+      <form id="logout" method="post" action="/logout" hidden style="display:inline"><button type="submit">Đăng xuất</button></form>
     </div>
     <div class="tabs" id="tabs"></div>
     <div class="filters">
@@ -159,7 +159,7 @@
     <b>AI đang tắt</b> nên chưa có “10 điểm chính”, điểm AI và nút “✍️ AI chuẩn bị apply”. Để bật:
     <ol>
       <li>Lấy key miễn phí tại <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> (project không gắn thẻ thanh toán).</li>
-      <li>Trong thư mục <code>~/FREE/JobRadar</code>: chạy <code>cp .env.example .env</code>, mở <code>.env</code> và dán key vào dòng <code>GEMINI_API_KEY=</code>.</li>
+      <li>Trong thư mục <code>server/</code>: chạy <code>cp .env.example .env</code>, mở <code>.env</code> và dán key vào dòng <code>GEMINI_API_KEY=</code>.</li>
       <li>Điền <code>profile.md</code> (kỹ năng, dự án, giá) để AI viết proposal đúng về bạn.</li>
       <li>Tắt server rồi chạy lại <code>npm start</code>, sau đó tải lại trang này.</li>
     </ol>
@@ -224,8 +224,9 @@ function renderJob(job) {
   s.append(el('small', '', hasAi ? `AI · tk ${job.score}` : 'từ khoá'));
   s.title = hasAi ? 'Gemini đánh giá mức phù hợp (0–100); "tk" là điểm từ khoá' : 'Điểm từ khoá (chưa có AI chấm)';
   const body = el('div', 'body');
+  const safeUrl = (u) => (/^https?:\/\//i.test(String(u ?? '')) ? u : '#');
   const a = el('a', 'title', job.title);
-  a.href = job.url; a.target = '_blank'; a.rel = 'noopener';
+  a.href = safeUrl(job.url); a.target = '_blank'; a.rel = 'noopener noreferrer';
   const meta = el('div', 'meta');
   meta.append(el('span', '', job.source));
   if (job.company) meta.append(el('span', '', job.company));
@@ -387,7 +388,7 @@ const UNIT = { fixed: 'trọn gói', hourly: '/giờ', monthly_salary: '/tháng'
 function renderKit(job, kit) {
   const body = $('kitBody');
   const parts = [];
-  const open = el('a', '', 'Mở trang job để apply ↗'); open.href = job.url; open.target = '_blank'; open.rel = 'noopener';
+  const open = el('a', '', 'Mở trang job để apply ↗'); open.href = /^https?:\/\//i.test(String(job.url ?? '')) ? job.url : '#'; open.target = '_blank'; open.rel = 'noopener noreferrer';
   parts.push(el('div', 'kit-sec', ''));
   parts[0].append(open, el('span', '', `  ·  viết bởi ${kit.model} lúc ${new Date(kit.created_at).toLocaleString('vi-VN')}`));
   parts.push(section('Khách cần gì', kit.job_summary_vi));

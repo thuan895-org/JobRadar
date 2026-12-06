@@ -27,7 +27,7 @@ await user('POST', '/api/auth/signup', { name: 'U', email: 'u@test.vn', password
 await user('POST', '/api/billing/mock-pay', {});
 r = await user('POST', '/api/admin/posts', { title: 'x' });
 check('a normal user cannot write posts', r.status === 403);
-const body = '## Bước 1\n\nMở tài khoản **Payoneer** rồi [đăng ký](https://www.payoneer.com).\n\n- Ý một\n- Ý hai\n\n> Lưu ý: kiểm tra phí.\n\n<script>alert(1)</script> [bad](javascript:alert(1)) ![x](javascript:1)\n\nĐoạn cuối.';
+const body = '## Bước 1\n\nMở tài khoản **Payoneer** rồi [đăng ký](https://www.payoneer.com/a*b*c).\n\n```js\nconst a = 1;\nconst b = 2;\nconst c = 3;\n```\n\n- Ý một\n- Ý hai\n\n> Lưu ý: kiểm tra phí.\n\n<script>alert(1)</script> [bad](javascript:alert(1)) ![x](javascript:1)\n\nĐoạn cuối.';
 r = await admin('POST', '/api/admin/posts', { title: 'Cách nhận tiền từ Upwork về Việt Nam', body });
 const id = r.data.post?.id;
 check('a draft is created with a Vietnamese-free slug', r.status === 201 && r.data.post.slug === 'cach-nhan-tien-tu-upwork-ve-viet-nam' && r.data.post.status === 'draft', r.data.post?.slug);
@@ -38,6 +38,9 @@ r = await admin('POST', '/api/admin/posts', { title: 'Cách nhận tiền từ U
 check('a second post with the same slug is refused', r.status === 409, r.data.error);
 r = await admin('POST', '/api/admin/blog/preview', { body: '**hi** <b>x</b>' });
 check('preview renders Markdown and escapes HTML', r.data.html === '<p><strong>hi</strong> &lt;b&gt;x&lt;/b&gt;</p>', r.data.html);
+const longVi = 'Đoạn văn tiếng Việt có dấu đầy đủ — ăâđêôơư ₫. '.repeat(450); // > 25 KB UTF-8
+r = await admin('POST', '/api/admin/blog/preview', { body: longVi });
+check('long Vietnamese UTF-8 body (>25 KB) parses cleanly without 413 or corruption', r.status === 200 && r.data.html.includes('Đoạn văn tiếng Việt có dấu đầy đủ — ăâđêôơư ₫.'));
 r = await admin('POST', `/api/admin/posts/${id}`, { title: 'Cách nhận tiền từ Upwork về Việt Nam', body, status: 'published' });
 check('publishing sets the date', r.data.post.status === 'published' && r.data.post.published_at);
 
@@ -46,7 +49,8 @@ r = await guest('GET', '/blog');
 check('the post is listed on /blog', r.data.includes('/blog/cach-nhan-tien-tu-upwork-ve-viet-nam'));
 r = await guest('GET', '/blog/cach-nhan-tien-tu-upwork-ve-viet-nam');
 const html = r.data;
-check('the post renders headings, bold, lists, quotes and safe links', html.includes('<h2>Bước 1</h2>') && html.includes('<strong>Payoneer</strong>') && html.includes('<li>Ý một</li>') && html.includes('<blockquote>') && html.includes('href="https://www.payoneer.com" target="_blank" rel="noopener noreferrer"'));
+check('the post renders headings, bold, lists, quotes and safe links (URLs with * intact)', html.includes('<h2>Bước 1</h2>') && html.includes('<strong>Payoneer</strong>') && html.includes('<li>Ý một</li>') && html.includes('<blockquote>') && html.includes('href="https://www.payoneer.com/a*b*c" target="_blank" rel="noopener noreferrer"'));
+check('ad slot is never injected inside a fenced code block', html.includes('<pre><code>const a = 1;\nconst b = 2;\nconst c = 3;</code></pre>'));
 check('raw HTML and javascript: links never get through', !html.includes('<script>alert') && !html.includes('href="javascript') && !html.includes('src="javascript') && html.includes('&lt;script&gt;'));
 check('article schema and meta description present', html.includes('"@type":"BlogPosting"') && html.includes('<meta name="description" content="Bước 1'));
 check('an ad slot inside the article for guests', html.includes('data-ad-slot="111"'));

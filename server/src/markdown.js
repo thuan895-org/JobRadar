@@ -14,24 +14,26 @@ function safeUrl(url) {
 }
 
 function inline(text) {
-  // Code spans first, kept out of the other rules.
-  const codes = [];
-  let s = esc(text).replace(/`([^`]+)`/g, (_, c) => `\u0000${codes.push(c) - 1}\u0000`);
+  // Code spans, images and links are parked in placeholders so bold/italic never corrupts URLs or code.
+  const slots = [];
+  const hold = (html) => `\u0000${slots.push(html) - 1}\u0000`;
+  let s = esc(text).replace(/`([^`]+)`/g, (_, c) => hold(`<code>${c}</code>`));
   s = s.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (m, alt, url) => {
     const u = safeUrl(url.replace(/&amp;/g, '&'));
-    return u ? `<img src="${esc(u)}" alt="${alt}" loading="lazy">` : m;
+    return u ? hold(`<img src="${esc(u)}" alt="${alt}" loading="lazy">`) : m;
   });
   s = s.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (m, label, url) => {
     const u = safeUrl(url.replace(/&amp;/g, '&'));
     if (!u) return m;
     const external = /^https?:/i.test(u);
-    return `<a href="${esc(u)}"${external ? ' target="_blank" rel="noopener noreferrer"' : ''}>${label}</a>`;
+    const formatted = label.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>').replace(/(^|[^*])\*([^*\s][^*]*)\*/g, '$1<em>$2</em>');
+    return hold(`<a href="${esc(u)}"${external ? ' target="_blank" rel="noopener noreferrer"' : ''}>${formatted}</a>`);
   });
   s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>').replace(/(^|[^*])\*([^*\s][^*]*)\*/g, '$1<em>$2</em>');
-  return s.replace(/\u0000(\d+)\u0000/g, (_, i) => `<code>${codes[Number(i)]}</code>`);
+  return s.replace(/\u0000(\d+)\u0000/g, (_, i) => slots[Number(i)]);
 }
 
-export function renderMarkdown(md) {
+export function renderMarkdownBlocks(md) {
   const lines = String(md ?? '').replace(/\r\n?/g, '\n').split('\n');
   const out = [];
   let para = [];
@@ -84,7 +86,11 @@ export function renderMarkdown(md) {
     para.push(line.trim());
   }
   flushPara(); flushList();
-  return out.join('\n');
+  return out;
+}
+
+export function renderMarkdown(md) {
+  return renderMarkdownBlocks(md).join('\n');
 }
 
 /** Plain text of a post, for descriptions and reading time. */

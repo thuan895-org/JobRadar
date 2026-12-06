@@ -37,6 +37,8 @@ check('the CV downloads as the same bytes', r.status === 200 && new TextDecoder(
 
 r = await up(pdf('NOT A CV, a cat photo'));
 check('a PDF that is not a CV is reported', r.status === 400 && r.data.error.includes('không phải CV'), r.data.error);
+r = await call('GET', '/api/profile/cv');
+check('…and does not overwrite the previous valid CV', r.status === 200 && new TextDecoder().decode(r.data).includes('my cv'));
 
 r = await call('POST', '/api/profile', { skills: [{ id: 'graphic', level: 'main' }, { label: 'Từ khoá riêng', level: 'main', terms: ['figma'] }], answers: { years: '3-5', english: 'reading', workTypes: ['project'], hourlyRate: 15 }, summary: 'Mình là designer.', regionOnly: true, minBudgetUsd: 50 });
 check('the reviewed profile saves', r.status === 200 && r.data.profile.skills.length === 2 && r.data.profile.answers.hourlyRate === 15 && r.data.profile.min_budget_usd === 50);

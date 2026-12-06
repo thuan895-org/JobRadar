@@ -6,7 +6,7 @@
 import { q } from './db.js';
 import { send } from './http.js';
 import { listPosts, getPost } from './blog.js';
-import { renderMarkdown, plainText } from './markdown.js';
+import { renderMarkdownBlocks, plainText } from './markdown.js';
 import { currentUser } from './routes-account.js';
 import { hasPro, PRO_PRICE_VND } from './accounts.js';
 import { openPost, getPost as getJobPost } from './recruit.js';
@@ -140,9 +140,8 @@ async function blogPost(req, res, appUrl, slug) {
   const post = await getPost({ slug });
   if (!post) return notFound(res, appUrl);
   const ads = await showAds(req);
-  const html = renderMarkdown(post.body);
-  // The ad goes after the second paragraph-level block, then the article continues.
-  const blocks = html.split('\n');
+  const blocks = renderMarkdownBlocks(post.body);
+  // The ad goes after the third top-level block, never inside a fenced code block.
   const cut = Math.min(blocks.length, 3);
   const minutes = Math.max(1, Math.round(plainText(post.body).split(' ').length / 220));
   const body = `<main class="wrap narrow"><article class="post">
@@ -179,8 +178,9 @@ ${skills ? `<div style="margin-top:16px">${skills}</div>` : ''}
 <p style="margin-top:28px"><a class="btn primary" href="/app/jobs/${esc(post.id)}">Ứng tuyển trên JobRadar</a></p>
 <p class="meta">Nhà tuyển dụng không được thu bất kỳ khoản phí nào của ứng viên. Gặp yêu cầu chuyển tiền, hãy báo cáo tin này trong ứng dụng.</p>
 </article>${adSlot('post', ads)}</main>`;
+  const unitText = post.kind === 'Freelance (theo giờ)' ? 'HOUR' : (post.kind === 'Full-time remote' || post.kind === 'Part-time remote' ? 'MONTH' : undefined);
   const salary = post.budget_min_usd || post.budget_max_usd
-    ? { '@type': 'MonetaryAmount', currency: 'USD', value: { '@type': 'QuantitativeValue', minValue: post.budget_min_usd ?? undefined, maxValue: post.budget_max_usd ?? undefined, unitText: post.kind === 'Freelance (theo giờ)' ? 'HOUR' : post.kind === 'Full-time remote' || post.kind === 'Part-time remote' ? 'MONTH' : 'PROJECT' } }
+    ? { '@type': 'MonetaryAmount', currency: 'USD', value: { '@type': 'QuantitativeValue', minValue: post.budget_min_usd ?? undefined, maxValue: post.budget_max_usd ?? undefined, ...(unitText ? { unitText } : {}) } }
     : undefined;
   send(res, 200, page({
     title: `${post.title} — ${post.company} | JobRadar`, description: plainText(post.description).slice(0, 160), path: `/viec-lam/${post.id}`, appUrl, body, ads,
@@ -203,12 +203,12 @@ function notFound(res, appUrl) {
 export async function handlePublicPages(req, res, url, appUrl) {
   if (req.method !== 'GET' && req.method !== 'HEAD') return false;
   const path = url.pathname.replace(/\/+$/, '') || '/';
-  if (path === '/') return landing(req, res, appUrl), true;
-  if (path === '/blog') return blogIndex(req, res, appUrl), true;
+  if (path === '/') { await landing(req, res, appUrl); return true; }
+  if (path === '/blog') { await blogIndex(req, res, appUrl); return true; }
   const m = path.match(/^\/blog\/([a-z0-9-]{1,80})$/);
-  if (m) return blogPost(req, res, appUrl, m[1]), true;
+  if (m) { await blogPost(req, res, appUrl, m[1]); return true; }
   const jp = path.match(/^\/viec-lam\/([a-z0-9]{12})$/);
-  if (jp) return jobPage(req, res, appUrl, jp[1]), true;
+  if (jp) { await jobPage(req, res, appUrl, jp[1]); return true; }
   if (path === '/robots.txt') {
     send(res, 200, `User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /app/\nAllow: /app/terms\nAllow: /app/privacy\nDisallow: /admin/\nDisallow: /classic\nSitemap: ${appUrl}/sitemap.xml\n`, 'text/plain; charset=utf-8');
     return true;

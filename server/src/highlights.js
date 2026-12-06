@@ -1,5 +1,5 @@
 // "10 điểm chính": a short Vietnamese summary per job, shared by every user.
-import { getJob, saveHighlights } from './db.js';
+import { getJobsByIds, saveHighlights } from './db.js';
 import { summarizeJobs } from './ai.js';
 
 // ---- AI highlights: one Gemini call per job at most, even if the page asks twice while it runs ----
@@ -8,8 +8,10 @@ const inflight = new Map(); // id -> Promise<points[] | null>
 export async function highlightsFor(ids) {
   const result = {};
   const missing = [];
+  const jobs = await getJobsByIds(ids);
+  const byJobId = new Map(jobs.map((j) => [j.id, j]));
   for (const id of ids) {
-    const job = await getJob(id);
+    const job = byJobId.get(id);
     if (!job) continue;
     if (job.ai_highlights) result[id] = job.ai_highlights;
     else if (!inflight.has(id)) missing.push(job);

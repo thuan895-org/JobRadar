@@ -47,7 +47,7 @@ check('Free: personal Telegram needs Pro', r.status === 403);
 
 console.log('\n== Mock payment ==');
 r = await f('GET', '/api/billing/checkout');
-check('checkout is in test mode with price and transfer code', r.data.mode === 'mock' && r.data.priceVnd === 79000 && /^JR[0-9A-F]{8}$/.test(r.data.transferNote), JSON.stringify(r.data));
+check('checkout is in test mode with price, transfer code and no live qrUrl', r.data.mode === 'mock' && r.data.priceVnd === 79000 && /^JR[0-9A-F]{8}$/.test(r.data.transferNote) && r.data.qrUrl === null, JSON.stringify(r.data));
 r = await f('POST', '/api/billing/mock-pay', {});
 check('test payment turns on Pro for 30 days', r.data.user.plan === 'pro' && days(r.data.user.proUntil) === 30);
 r = await f('POST', '/api/feed/bulk-2/ai-score');

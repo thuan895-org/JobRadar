@@ -139,18 +139,30 @@ export async function channelDigest(config, appUrl, at = new Date()) {
     .map((j) => ({ ...j, rank: (j.language === 'vi' ? 3 : 0) + (j.budget_text ? 1 : 0) + (j.bid_count != null && j.bid_count < 15 ? 1 : 0) }))
     .sort((a, b) => b.rank - a.rank)
     .slice(0, 15);
-  await setMeta('channelDigestDay', today);
   if (!picked.length) return false;
   const groups = new Map();
   for (const j of picked) groups.set(j.category, [...(groups.get(j.category) ?? []), j]);
   const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const footer = `🔎 Xem job hợp với kỹ năng của bạn, kèm tóm tắt tiếng Việt và AI soạn hồ sơ: ${esc(appUrl)}/app/signup`;
   const lines = [`📋 <b>Job remote nhận người Việt hôm nay</b> (${picked.length} job)`, ''];
+  let totalLen = lines.join('\n').length + footer.length + 4;
+  let shown = 0;
   for (const [cat, jobs] of groups) {
-    lines.push(`<b>${esc(cat)}</b>`);
-    for (const j of jobs) lines.push(`• <a href="${esc(j.url)}">${esc(j.title)}</a>${j.budget_text ? ` · ${esc(j.budget_text)}` : ''}`);
-    lines.push('');
+    const header = `<b>${esc(cat)}</b>`;
+    const groupLines = [];
+    for (const j of jobs) {
+      const line = `• <a href="${esc(j.url)}">${esc(j.title.slice(0, 140))}</a>${j.budget_text ? ` · ${esc(j.budget_text)}` : ''}`;
+      const extra = (groupLines.length === 0 ? header.length + 2 : 0) + line.length + 1;
+      if (totalLen + extra > 3950) break;
+      groupLines.push(line);
+      totalLen += extra;
+      shown++;
+    }
+    if (groupLines.length) lines.push(header, ...groupLines, '');
   }
-  lines.push(`🔎 Xem job hợp với kỹ năng của bạn, kèm tóm tắt tiếng Việt và AI soạn hồ sơ: ${esc(appUrl)}/app/signup`);
+  if (shown < picked.length) lines.push(`<i>…và còn ${picked.length - shown} job nữa trên JobRadar.</i>`, '');
+  lines.push(footer);
   await sendTelegram(lines.join('\n'), channel);
+  await setMeta('channelDigestDay', today);
   return true;
 }

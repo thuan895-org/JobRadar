@@ -1,14 +1,14 @@
 // The personal job feed (/api/feed/*) and the user's profile (/api/profile).
 // Every user sees the same jobs, scored and filtered by their own profile;
 // saving, hiding, AI scores and apply kits are kept per user in user_jobs.
-import { q, getJob, getMeta, setMeta } from './db.js';
+import { q, getJob, getJobsByIds, getMeta, setMeta } from './db.js';
 import { aiConfigured, scoreJobs, applyKit, prepareProfile, analyzeCv, aiContext } from './ai.js';
 import { addReport, REPORT_KINDS } from './reports.js';
 import { highlightsFor } from './highlights.js';
 import { CATALOG, LEVELS, getProfile, saveProfile, scoringConfig, scoreRow, profileText, claimLegacyData, saveCv, saveCvAnalysis, getCv, clearCv, cleanDraftSkills } from './profiles.js';
 import { publicUser, hasPro } from './accounts.js';
 import { requireUser, HttpError } from './routes-account.js';
-import { send, readJson, readBytes, limiter } from './http.js';
+import { send, readJson, readBytes, limiter, decodeParam } from './http.js';
 
 const CV_MAX = 2 * 1048576;
 const cvAnalyses = limiter(5, 24 * 3600000); // AI reads of a CV per user per day
@@ -29,6 +29,8 @@ function freeAllowance(userId, jobId) {
 const aiScores = limiter(200, 24 * 3600000); // fair use for trial/Pro
 const kits = limiter(40, 24 * 3600000);
 const reportsPerDay = limiter(20, 24 * 3600000);
+const aiScoreInflight = new Map(); // `${userId}:${jobId}` -> Promise<ai>
+const kitInflight = new Map(); // `${userId}:${jobId}` -> Promise<kit>
 
 /** Keeps letters, digits and a few safe characters from an uploaded file name. */
 function cleanFileName(header) {
@@ -137,7 +139,9 @@ async function feed(user, params, config) {
   const tab = STATUSES.includes(params.get('tab')) || params.get('tab') === 'all' ? params.get('tab') : 'new';
   const regionOnly = (params.get('regionOnly') ?? (profile.region_only ? '1' : '0')) === '1';
   // New jobs below 0 do not fit the profile at all; saved/applied/hidden ones always show.
-  const minScore = Number(params.get('minScore') ?? (tab === 'new' ? 0 : -999));
+  const rawMin = params.get('minScore');
+  const parsedMin = rawMin !== null && rawMin !== '' ? Number(rawMin) : NaN;
+  const minScore = Number.isFinite(parsedMin) ? parsedMin : (tab === 'new' ? 0 : -999);
 
   // Tab counts follow the same region filter and fit threshold as the list, so the numbers match what is shown.
   const counts = Object.fromEntries([...STATUSES, 'all'].map((s) => [s, 0]));
@@ -204,7 +208,7 @@ async function routeFor(user, req, res, url, path, ctx) {
   }
   if (req.method === 'POST' && path === '/api/profile') {
     try {
-      return send(res, 200, { profile: await saveProfile(user.id, await readJson(req)) });
+      return send(res, 200, { profile: await saveProfile(user.id, await readJson(req, 65536)) });
     } catch (err) {
       throw err.status ? err : new HttpError(400, err.message);
     }
@@ -216,13 +220,16 @@ async function routeFor(user, req, res, url, path, ctx) {
     const data = await readBytes(req, CV_MAX);
     if (data.subarray(0, 5).toString('latin1') !== '%PDF-') throw new HttpError(400, 'Tệp này không phải PDF.');
     const name = cleanFileName(req.headers['x-file-name']);
-    await saveCv(user.id, { name, mime: 'application/pdf', data });
-    if (url.searchParams.get('analyze') !== '1') return send(res, 200, { profile: await getProfile(user.id), draft: null });
+    if (url.searchParams.get('analyze') !== '1') {
+      await saveCv(user.id, { name, mime: 'application/pdf', data });
+      return send(res, 200, { profile: await getProfile(user.id), draft: null });
+    }
     if (req.headers['x-ai-consent'] !== 'yes') throw new HttpError(400, 'Bạn cần đồng ý gửi CV cho AI để phân tích.');
-    if (!aiConfigured()) throw new HttpError(400, 'AI chưa được bật trên server. CV đã được lưu; bạn điền bảng hỏi giúp nhé.');
-    if (!cvAnalyses.hit(user.id)) throw new HttpError(429, 'Bạn đã phân tích CV 5 lần hôm nay. CV đã được lưu; thử lại vào ngày mai.');
+    if (!aiConfigured()) throw new HttpError(400, 'AI chưa được bật trên server. Bạn có thể điền bảng hỏi giúp nhé.');
+    if (!cvAnalyses.hit(user.id)) throw new HttpError(429, 'Bạn đã phân tích CV 5 lần hôm nay. Thử lại vào ngày mai nhé.');
     const result = await analyzeCv(data.toString('base64'), CATALOG);
     if (!result?.is_cv) throw new HttpError(400, 'Tệp này có vẻ không phải CV. Hãy tải lên CV của bạn hoặc điền bảng hỏi.');
+    await saveCv(user.id, { name, mime: 'application/pdf', data });
     await saveCvAnalysis(user.id, result.cv_text);
     return send(res, 200, {
       profile: await getProfile(user.id),
@@ -253,13 +260,17 @@ async function routeFor(user, req, res, url, path, ctx) {
     if (!hasPro(user)) {
       // Free: each job summarised for this user counts once against 20 a day. Already-made summaries are free to show.
       const wanted = [...new Set(ids.map(String))].slice(0, 10);
+      const existing = new Map((await getJobsByIds(wanted)).map((j) => [j.id, j]));
       const allowed = [];
+      let limited = false;
       for (const id of wanted) {
-        const job = await getJob(id);
-        if (job?.ai_highlights || freeAllowance(user.id, id)) allowed.push(id);
+        const job = existing.get(id);
+        if (!job) continue;
+        if (job.ai_highlights || freeAllowance(user.id, id)) allowed.push(id);
+        else limited = true;
       }
       const result = await highlightsFor(allowed);
-      return send(res, 200, { ...result, limited: allowed.length < wanted.length });
+      return send(res, 200, { ...result, limited });
     }
     // At most 10 per request: only what is on screen. The summary is shared by every user.
     return send(res, 200, await highlightsFor([...new Set(ids.map(String))].slice(0, 10)));
@@ -267,7 +278,7 @@ async function routeFor(user, req, res, url, path, ctx) {
 
   const m = path.match(/^\/api\/feed\/(.+)\/(status|ai-score|apply-kit|report)$/);
   if (req.method === 'POST' && m) {
-    const id = decodeURIComponent(m[1]);
+    const id = decodeParam(m[1]);
     const job = await getJob(id);
     if (!job) throw new HttpError(404, 'Không tìm thấy job.');
     if (m[2] === 'status') {
@@ -287,20 +298,31 @@ async function routeFor(user, req, res, url, path, ctx) {
     if (!hasPro(user)) throw new HttpError(402, 'pro_required');
     const text = prepareProfile(profileText(await getProfile(user.id), user));
     const mine = await getUserJob(user.id, id);
+    const key = `${user.id}:${id}`;
     if (m[2] === 'ai-score') {
       if (mine?.ai_checked_at) return send(res, 200, { ai: { score: mine.ai_score, reason: mine.ai_reason, flags: mine.ai_flags, scam: mine.ai_scam } });
-      if (!aiScores.hit(user.id)) throw new HttpError(429, 'Bạn đã dùng AI chấm 200 lần hôm nay. Thử lại vào ngày mai.');
-      const [r] = await scoreJobs([job], text);
-      if (!r) throw new HttpError(502, 'AI không trả lời được. Thử lại sau.');
-      await setUserJob(user.id, id, { ai_score: r.fit, ai_reason: r.reason_vi, ai_flags: JSON.stringify(r.red_flags_vi ?? []), ai_scam: r.scam_risk, ai_checked_at: now() });
-      return send(res, 200, { ai: { score: r.fit, reason: r.reason_vi, flags: r.red_flags_vi ?? [], scam: r.scam_risk } });
+      if (!aiScoreInflight.has(key)) {
+        if (!aiScores.hit(user.id)) throw new HttpError(429, 'Bạn đã dùng AI chấm 200 lần hôm nay. Thử lại vào ngày mai.');
+        aiScoreInflight.set(key, scoreJobs([job], text)
+          .then(async ([r]) => {
+            if (!r) throw new HttpError(502, 'AI không trả lời được. Thử lại sau.');
+            await setUserJob(user.id, id, { ai_score: r.fit, ai_reason: r.reason_vi, ai_flags: JSON.stringify(r.red_flags_vi ?? []), ai_scam: r.scam_risk, ai_checked_at: now() });
+            return { score: r.fit, reason: r.reason_vi, flags: r.red_flags_vi ?? [], scam: r.scam_risk };
+          })
+          .finally(() => aiScoreInflight.delete(key)));
+      }
+      return send(res, 200, { ai: await aiScoreInflight.get(key) });
     }
     const { regenerate } = await readJson(req);
     if (mine?.apply_kit && !regenerate) return send(res, 200, { kit: mine.apply_kit });
-    if (!kits.hit(user.id)) throw new HttpError(429, 'Bạn đã soạn 40 bộ apply hôm nay. Thử lại vào ngày mai.');
-    const kit = await applyKit(job, text);
-    await setUserJob(user.id, id, { apply_kit: JSON.stringify(kit) });
-    return send(res, 200, { kit });
+    if (regenerate || !kitInflight.has(key)) {
+      if (!kits.hit(user.id)) throw new HttpError(429, 'Bạn đã soạn 40 bộ apply hôm nay. Thử lại vào ngày mai.');
+      const pending = applyKit(job, text)
+        .then(async (kit) => { await setUserJob(user.id, id, { apply_kit: JSON.stringify(kit) }); return kit; })
+        .finally(() => { if (kitInflight.get(key) === pending) kitInflight.delete(key); });
+      kitInflight.set(key, pending);
+    }
+    return send(res, 200, { kit: await kitInflight.get(key) });
   }
 
   throw new HttpError(404, 'not found');
