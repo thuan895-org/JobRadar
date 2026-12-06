@@ -1,6 +1,7 @@
 // Who is logged in, and the server's public settings, for every page.
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { api, ApiError, setUnauthorizedHandler, type PublicConfig, type User } from '@jobradar/shared';
+import { clearFeedCache } from './feed-cache';
 
 type Session = {
   user: User | null;
@@ -27,16 +28,22 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    setUnauthorizedHandler(() => setUser(null));
+    setUnauthorizedHandler(() => {
+      clearFeedCache();
+      setUser(null);
+    });
     return () => setUnauthorizedHandler(null);
   }, []);
 
   useEffect(() => {
-    Promise.all([api<PublicConfig>('/api/public/config').then(setConfig).catch(() => {}), refresh()]).finally(() => setLoading(false));
+    // Load public config in parallel without blocking the initial authenticated render.
+    api<PublicConfig>('/api/public/config').then(setConfig).catch(() => {});
+    refresh().finally(() => setLoading(false));
   }, [refresh]);
 
   const logout = useCallback(async () => {
     await api('/api/auth/logout', { body: {} }).catch(() => {});
+    clearFeedCache();
     setUser(null);
   }, []);
 

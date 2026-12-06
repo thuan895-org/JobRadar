@@ -1,9 +1,17 @@
 // Small HTTP helpers shared by every route module.
 import { createHash, timingSafeEqual } from 'node:crypto';
+import { gzipSync } from 'node:zlib';
+
+const COMPRESSIBLE = /^(application\/(json|xml|javascript)|text\/)/i;
 
 export function send(res, code, body, type = 'application/json; charset=utf-8', headers = {}) {
+  const payload = type.startsWith('application/json') ? JSON.stringify(body) : body;
+  if (res._acceptsGzip && typeof payload === 'string' && COMPRESSIBLE.test(type) && !headers['Content-Encoding'] && Buffer.byteLength(payload) >= 1024) {
+    res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store', 'Content-Encoding': 'gzip', Vary: 'Accept-Encoding', ...headers });
+    return res.end(gzipSync(payload));
+  }
   res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store', ...headers });
-  res.end(type.startsWith('application/json') ? JSON.stringify(body) : body);
+  res.end(payload);
 }
 
 export function redirect(res, location, headers = {}) {

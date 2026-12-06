@@ -5,6 +5,7 @@ import { readdirSync, readFileSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { api, ApiError, daysLeft, setUnauthorizedHandler } from '../shared/src/api.ts';
+import { readFeedCache, writeFeedCache, clearFeedCache } from '../client/src/feed-cache.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
@@ -159,5 +160,32 @@ test('built client and admin dist bundles exist with Vietnamese html lang', () =
     assert.ok(existsSync(htmlPath), `Missing built bundle: ${htmlPath} (run npm run build first)`);
     const html = readFileSync(htmlPath, 'utf8');
     assert.match(html, /<html[^>]+lang="vi"/, `${app} index.html must declare lang="vi"`);
+  }
+});
+
+test('feed-cache compacts to 30 jobs, isolates users, expires after 24h and clears on logout', () => {
+  const store = new Map();
+  globalThis.localStorage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => { store.set(k, String(v)); },
+    removeItem: (k) => { store.delete(k); },
+    get length() { return store.size; },
+    key: (i) => [...store.keys()][i] ?? null,
+  };
+  try {
+    const bigJobs = Array.from({ length: 50 }, (_, i) => ({ id: `j${i}`, description: 'x'.repeat(2000) }));
+    const t0 = 1_700_000_000_000;
+    writeFeedCache('user-a', { jobs: bigJobs, total: 50 }, t0);
+    const cached = readFeedCache('user-a', t0 + 1000);
+    assert.equal(cached.jobs.length, 30);
+    assert.equal(cached.jobs[0].description.length, 600);
+    assert.equal(readFeedCache('user-b', t0 + 1000), null);
+    assert.equal(readFeedCache('user-a', t0 + 25 * 3600 * 1000), null);
+
+    writeFeedCache('user-a', { jobs: bigJobs, total: 50 }, t0);
+    clearFeedCache();
+    assert.equal(readFeedCache('user-a', t0 + 1000), null);
+  } finally {
+    delete globalThis.localStorage;
   }
 });

@@ -81,6 +81,7 @@ function feedItem(row, scored) {
 // or changing a filter then costs no scoring at all, and job descriptions are
 // read from the database only for jobs not scored yet and for the jobs shown.
 const scoreCache = new Map(); // userId -> { version, scores: Map(jobId -> { score, matched, regionOk }) }
+const warmInflight = new Map(); // userId -> Promise<void>
 const SCORE_CACHE_USERS = 300;
 const SCORE_CACHE_PER_USER = 5000;
 
@@ -102,7 +103,37 @@ async function descriptions(ids, length) {
   return new Map(rows.map((r) => [r.id, r.description ?? '']));
 }
 
+/**
+ * Pre-warms this user's scoreCache in the background (called on login / /api/auth/me)
+ * so the subsequent /api/feed request hits warm RAM scores instead of waiting for Neon.
+ */
+export function warmFeed(user, config) {
+  if (!user?.id || scoreCache.has(user.id) || warmInflight.has(user.id)) return warmInflight.get(user?.id) ?? Promise.resolve();
+  const job = (async () => {
+    const profile = await getProfile(user.id);
+    const scoring = scoringConfig(profile, config);
+    const cutoff = new Date(Date.now() - FEED_DAYS * 864e5).toISOString();
+    const { rows } = await q(`
+      SELECT j.id, j.source, j.title, j.company, j.tags, j.kind, j.location,
+        j.budget_min_usd, j.budget_max_usd, j.posted_at, j.bid_count, j.matched, j.first_seen, j.language
+      FROM jobs j LEFT JOIN user_jobs uj ON uj.job_id = j.id AND uj.user_id = $1
+      WHERE COALESCE(j.posted_at, j.first_seen) >= $2 OR uj.status IN ('saved', 'applied')
+    `, [user.id, cutoff]);
+    const scores = scoresFor(user, profile);
+    const unscored = rows.filter((r) => !scores.has(r.id));
+    const texts = await descriptions(unscored.map((r) => r.id), 6000);
+    for (const r of unscored) {
+      if (scores.size >= SCORE_CACHE_PER_USER) scores.delete(scores.keys().next().value);
+      scores.set(r.id, scoreRow({ ...r, description: texts.get(r.id) ?? '' }, scoring));
+    }
+  })().catch(() => {}).finally(() => warmInflight.delete(user.id));
+  warmInflight.set(user.id, job);
+  return job;
+}
+
 export async function feed(user, params, config, { cacheLimit = SCORE_CACHE_PER_USER } = {}) {
+  // If login / /api/auth/me already started warming this user's scores, join it instead of duplicating work.
+  if (warmInflight.has(user.id)) await warmInflight.get(user.id);
   const profile = await getProfile(user.id);
   const scoring = scoringConfig(profile, config);
   const cutoff = new Date(Date.now() - FEED_DAYS * 864e5).toISOString();
@@ -164,8 +195,9 @@ export async function feed(user, params, config, { cacheLimit = SCORE_CACHE_PER_
     : (a, b) => (b.ai?.score ?? -1) - (a.ai?.score ?? -1) || b.score - a.score || date(b) - date(a));
 
   const page = shown.slice(0, FEED_LIMIT);
-  const shownTexts = await descriptions(page.map((it) => it.id), 3000);
-  for (const it of page) it.description = shownTexts.get(it.id) ?? '';
+  const missingTexts = page.filter((it) => !texts.has(it.id)).map((it) => it.id);
+  const extraTexts = await descriptions(missingTexts, 3000);
+  for (const it of page) it.description = (texts.get(it.id) ?? extraTexts.get(it.id) ?? '').slice(0, 3000);
   return {
     jobs: page,
     total: shown.length,

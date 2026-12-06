@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { ErrorBoundary, Spinner, ToastProvider } from '@jobradar/shared';
+import { ErrorBoundary, Logo, Skeleton, ToastProvider } from '@jobradar/shared';
 import { navigate, safeNext, useRoute } from './router';
 import { SessionProvider, useSession } from './session';
 import { Consent, Forgot, Login, Reset, Signup, Verify } from './pages/auth';
@@ -37,6 +37,28 @@ function Redirect({ to }: { to: string }) {
   return null;
 }
 
+function AppShellSkeleton() {
+  return (
+    <div className="min-h-screen" role="status" aria-busy="true" aria-label="Đang tải JobRadar">
+      <header className="border-b border-line bg-surface">
+        <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3">
+          <Logo />
+          <div className="flex items-center gap-2">
+            <Skeleton className="h-9 w-9 rounded-lg" />
+            <Skeleton className="h-9 w-9 rounded-full" />
+          </div>
+        </div>
+      </header>
+      <main className="mx-auto max-w-5xl space-y-4 px-4 py-8">
+        <Skeleton className="h-8 w-56" />
+        <Skeleton className="h-4 w-72" />
+        <Skeleton className="h-32 w-full rounded-2xl" />
+        <Skeleton className="h-32 w-full rounded-2xl" />
+      </main>
+    </div>
+  );
+}
+
 function Routes() {
   const { path, search } = useRoute();
   const { user, loading } = useSession();
@@ -48,7 +70,7 @@ function Routes() {
     document.title = `${label} — JobRadar`;
   }, [path, user?.needsConsent]);
   if (PUBLIC[path]) { const Page = PUBLIC[path]; return <Page />; }
-  if (loading) return <div className="grid min-h-screen place-items-center text-brand"><Spinner /></div>;
+  if (loading) return <AppShellSkeleton />;
   if (GUEST_ONLY[path]) { const Page = GUEST_ONLY[path]; return user ? <Redirect to={safeNext(search.get('next'))} /> : <Page />; }
   if (!user) {
     const dest = path !== '/' ? `/login?next=${encodeURIComponent(path + window.location.search)}` : '/login';

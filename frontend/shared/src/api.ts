@@ -29,6 +29,7 @@ export type PublicConfig = {
   telegramChannel: string;
   adsenseClient: string;
   adsenseFeedSlot: string;
+  recentPosts?: { slug: string; title: string }[];
 };
 
 /** Days left until an ISO date, at least 0. */

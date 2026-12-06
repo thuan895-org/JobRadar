@@ -9,7 +9,7 @@ import { getTelegramSettings, saveTelegramSettings, inQuietHours, localTime } fr
 import { telegramConfigured, sendTelegram, formatJob, explainTelegramError, webhookSecret, setupWebhook, handleUpdate } from './telegram.js';
 import { aiConfigured, applyKit } from './ai.js';
 import { handleAccountRoutes } from './routes-account.js';
-import { handleFeedRoutes } from './routes-feed.js';
+import { handleFeedRoutes, warmFeed } from './routes-feed.js';
 import { highlightsFor } from './highlights.js';
 import { serveApp } from './static.js';
 import { linkChat } from './telegram-users.js';
@@ -126,6 +126,7 @@ function setSecurityHeaders(req, res, url) {
 
 const server = createServer(async (req, res) => {
   try {
+    res._acceptsGzip = /\bgzip\b/i.test(req.headers['accept-encoding'] ?? '');
     const url = new URL(req.url, 'http://localhost');
     setSecurityHeaders(req, res, url);
 
@@ -158,7 +159,7 @@ const server = createServer(async (req, res) => {
     checkSameOrigin(req);
 
     // Accounts (new apps) and the built apps themselves: they have their own login.
-    if (await handleAccountRoutes(req, res, url, { appUrl: appUrl(config), isLocal: !PUBLIC })) return;
+    if (await handleAccountRoutes(req, res, url, { appUrl: appUrl(config), isLocal: !PUBLIC, onAuth: (u) => warmFeed(u, config) })) return;
     if (await handleFeedRoutes(req, res, url, { config })) return;
     if (await handleRecruitRoutes(req, res, url, { appUrl: appUrl(config), isLocal: !PUBLIC })) return;
     if (await serveApp(req, res, url)) return;

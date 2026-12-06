@@ -204,9 +204,16 @@ export function profileText(profile, user) {
  * the jobs table, skills in config.json, the profile in profile.md. The first
  * admin to open the new app gets all of it, so nothing is lost.
  */
+let legacyClaimed = false;
+
 export async function claimLegacyData(user, config, getMeta, setMeta) {
-  if (await getMeta('legacyOwner')) return false;
+  if (legacyClaimed) return false;
+  if (await getMeta('legacyOwner')) {
+    legacyClaimed = true;
+    return false;
+  }
   await setMeta('legacyOwner', { userId: user.id, at: now() });
+  legacyClaimed = true;
   const { rowCount } = await q(`
     INSERT INTO user_jobs (user_id, job_id, status, ai_score, ai_reason, ai_flags, ai_scam, ai_checked_at, apply_kit, notified, updated_at)
     SELECT $1, id, status, ai_score, ai_reason, ai_flags, ai_scam, ai_checked_at, apply_kit, TRUE, $2 FROM jobs

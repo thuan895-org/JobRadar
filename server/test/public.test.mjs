@@ -67,11 +67,12 @@ check('robots.txt blocks app and admin, points to the sitemap', r.data.includes(
 r = await guest('GET', '/ads.txt');
 check('ads.txt names the AdSense publisher', r.data.trim() === 'google.com, pub-1234567890123456, DIRECT, f08c47fec0942fa0');
 r = await guest('GET', '/api/public/config');
-check('the app gets the feed ad slot settings', r.data.adsenseClient === 'ca-pub-1234567890123456' && r.data.adsenseFeedSlot === '222');
+check('the app gets the feed ad slot settings and recent published blog posts', r.data.adsenseClient === 'ca-pub-1234567890123456' && r.data.adsenseFeedSlot === '222' && Array.isArray(r.data.recentPosts) && r.data.recentPosts.some((p) => p.slug === 'cach-nhan-tien-tu-upwork-ve-viet-nam'));
 
-console.log('\n== Security headers ==');
-let h = await fetch(B + '/');
+console.log('\n== Security headers & compression ==');
+let h = await fetch(B + '/', { headers: { 'Accept-Encoding': 'gzip' } });
 check('every page refuses to be framed and does not leak referrers', h.headers.get('x-frame-options') === 'DENY' && h.headers.get('x-content-type-options') === 'nosniff' && h.headers.get('referrer-policy') === 'strict-origin-when-cross-origin');
+check('large responses are gzip-compressed when client accepts gzip', h.headers.get('content-encoding') === 'gzip' && (h.headers.get('vary') ?? '').includes('Accept-Encoding'));
 check('no HSTS over plain http', !h.headers.get('strict-transport-security'));
 h = await fetch(B + '/app/login');
 check('the app gets a strict Content-Security-Policy', /default-src 'self'/.test(h.headers.get('content-security-policy') ?? '') && /frame-ancestors 'none'/.test(h.headers.get('content-security-policy')));

@@ -8,6 +8,7 @@ import { VerifyBanner } from './home';
 import { KitDialog } from './kit';
 import { ReportDialog } from './report';
 import { AdCard, AdsConsent, useAds } from '../ads';
+import { readFeedCache, writeFeedCache } from '../feed-cache';
 
 type Status = 'new' | 'saved' | 'applied' | 'hidden';
 type Job = {
@@ -231,9 +232,48 @@ const STATUS_LABEL: Record<Status, string> = {
   hidden: 'Đã ẩn job',
 };
 
-function FeedSkeleton() {
+const QUICK_TIPS = [
+  'Mẹo: Bấm "Lưu" hoặc "Ẩn" giúp lọc danh sách gọn hơn — bạn luôn có thể bấm Hoàn tác ngay.',
+  'Cảnh giác: Nhà tuyển dụng uy tín không bao giờ thu phí ứng tuyển, đặt cọc hay đòi giấy tờ tuỳ thân trước khi nhận việc.',
+  'Mẹo: Cập nhật hồ sơ kỹ năng hoặc tải CV PDF giúp JobRadar đẩy các job phù hợp nhất lên đầu danh sách.',
+];
+
+function FeedSkeleton({ posts }: { posts?: { slug: string; title: string }[] }) {
+  const [stage, setStage] = useState(0);
+  const [tip] = useState(() => QUICK_TIPS[Math.floor(Date.now() / 60000) % QUICK_TIPS.length]);
+  useEffect(() => {
+    const t1 = window.setTimeout(() => setStage(1), 2500);
+    const t2 = window.setTimeout(() => setStage(2), 8000);
+    return () => { window.clearTimeout(t1); window.clearTimeout(t2); };
+  }, []);
+  const statusText = stage === 0
+    ? 'Đang tải danh sách job phù hợp với bạn…'
+    : stage === 1
+      ? 'Đang chấm điểm và xếp hàng nghìn job theo hồ sơ của bạn (lần đầu thường mất vài giây)…'
+      : 'Máy chủ đang khởi động sau thời gian nghỉ, sắp xong rồi…';
   return (
-    <div role="status" aria-busy="true" aria-label="Đang tải danh sách job" className="space-y-3">
+    <div role="status" aria-busy="true" aria-label="Đang tải danh sách job" className="space-y-4">
+      <Card className="space-y-3 border-brand/30 bg-brand-soft/50">
+        <div className="flex items-center gap-2.5 text-sm font-medium text-brand">
+          <Spinner />
+          <span>{statusText}</span>
+        </div>
+        <p className="text-sm text-muted">{tip}</p>
+        {posts && posts.length > 0 && (
+          <div className="border-t border-line/70 pt-2.5 text-sm">
+            <span className="text-xs font-semibold tracking-wide text-muted uppercase">Trong lúc chờ, đọc nhanh từ Blog:</span>
+            <ul className="mt-1.5 space-y-1">
+              {posts.map((p) => (
+                <li key={p.slug}>
+                  <a href={`/blog/${p.slug}`} target="_blank" rel="noopener noreferrer" className="font-medium text-brand hover:underline">
+                    {p.title} ↗
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </Card>
       {[0, 1, 2].map((i) => (
         <Card key={i} className="space-y-4">
           <div className="flex gap-4">
@@ -258,7 +298,7 @@ function FeedSkeleton() {
 // ---- The page ----
 
 export function FeedPage() {
-  const { user } = useSession();
+  const { user, config } = useSession();
   const toast = useToast();
   const [tab, setTab] = useState<Status>('new');
   const [sort, setSort] = useState('fit');
@@ -266,7 +306,8 @@ export function FeedPage() {
   const [q, setQ] = useState('');
   const [query, setQuery] = useState('');
   const [regionChoice, setRegionChoice] = useState<boolean | null>(null);
-  const [feed, setFeed] = useState<Feed | null>(null);
+  const [feed, setFeed] = useState<Feed | null>(() => readFeedCache<Feed>(user?.id));
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
   const [shown, setShown] = useState(PAGE);
   const [kitJob, setKitJob] = useState<Job | null>(null);
@@ -282,18 +323,24 @@ export function FeedPage() {
     const ac = new AbortController();
     abortRef.current = ac;
     const seq = ++seqRef.current;
+    setRefreshing(true);
     const p = new URLSearchParams({ tab, sort, source, q: query });
     if (regionChoice !== null) p.set('regionOnly', regionChoice ? '1' : '0');
     try {
       const data = await api<Feed>(`/api/feed?${p}`, { signal: ac.signal });
       if (seq !== seqRef.current) return;
       setFeed(data);
+      if (tab === 'new' && sort === 'fit' && !source && !query && regionChoice === null) {
+        writeFeedCache(user?.id, data);
+      }
       setError('');
     } catch (err) {
       if (ac.signal.aborted || seq !== seqRef.current) return;
       setError((err as Error).message);
+    } finally {
+      if (seq === seqRef.current) setRefreshing(false);
     }
-  }, [tab, sort, source, query, regionChoice]);
+  }, [tab, sort, source, query, regionChoice, user?.id]);
 
   useEffect(() => {
     setShown(PAGE);
@@ -347,7 +394,14 @@ export function FeedPage() {
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Chào {firstName || 'bạn'} 👋</h1>
-            <p className="mt-1 text-muted">{feed ? `${feed.counts.new} job mới dành cho bạn trong 3 tuần qua.` : 'Đang tải job…'}</p>
+            <p className="mt-1 flex items-center gap-2 text-muted">
+              <span>{feed ? `${feed.counts.new} job mới dành cho bạn trong 3 tuần qua.` : 'Đang tải job…'}</span>
+              {feed && refreshing && (
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-soft px-2.5 py-0.5 text-xs font-medium text-brand">
+                  <Spinner /> Đang cập nhật…
+                </span>
+              )}
+            </p>
           </div>
           <Link to="/profile" className="text-sm font-semibold text-brand hover:underline">Sửa hồ sơ</Link>
         </div>
@@ -388,7 +442,7 @@ export function FeedPage() {
         </div>
 
         {error && <Alert kind="error">{error}</Alert>}
-        {!feed && !error && <FeedSkeleton />}
+        {!feed && !error && <FeedSkeleton posts={config?.recentPosts} />}
         {feed && jobs.length === 0 && (
           <Card className="py-12 text-center text-muted">
             {tab === 'new' ? (query || source ? 'Không có job nào khớp bộ lọc.' : 'Chưa có job mới phù hợp. JobRadar quét các trang mỗi giờ, quay lại sau nhé.')

@@ -5,7 +5,7 @@ const { saveProfile } = await import(R + 'profiles.js');
 const { clientIp, limiter } = await import(R + 'http.js');
 const { checkoutInfo } = await import(R + 'billing.js');
 const { tag } = await import(R + 'sources.js');
-const { feed } = await import(R + 'routes-feed.js');
+const { feed, warmFeed } = await import(R + 'routes-feed.js');
 const { loadConfig } = await import(R + 'util.js');
 await initDb();
 const checks = [];
@@ -89,6 +89,14 @@ await pool.query(`
 `, [fresh]);
 const bigFeed = await feed(qUser, new URLSearchParams('tab=new&minScore=-999'), loadConfig(), { cacheLimit: 50 });
 check('feed() handles rows exceeding scoreCache cap without crashing feedItem', bigFeed.jobs.length === 150 && bigFeed.total >= 200);
+
+// Pre-warm runs in background and feed() joins inflight warm cleanly
+const warmUser = await createUser({ email: 'warm@test.vn', name: 'Warm', acceptTerms: true });
+const [, warmedFeed] = await Promise.all([
+  warmFeed(warmUser, loadConfig()),
+  feed(warmUser, new URLSearchParams('tab=new&minScore=-999'), loadConfig()),
+]);
+check('warmFeed() + concurrent feed() resolve cleanly with full scored results', warmedFeed.jobs.length === 150 && warmedFeed.total >= 200);
 
 console.log(`\n${checks.filter(Boolean).length}/${checks.length} checks passed`);
 process.exit(checks.every(Boolean) ? 0 : 1);

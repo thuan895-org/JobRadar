@@ -32,6 +32,15 @@ export class HttpError extends Error {
   }
 }
 
+let recentPostsCache = { at: 0, items: [] };
+async function recentBlogPosts() {
+  if (Date.now() - recentPostsCache.at < 5 * 60000) return recentPostsCache.items;
+  const posts = await listPosts({ limit: 2 }).catch(() => []);
+  recentPostsCache = { at: Date.now(), items: posts.map((p) => ({ slug: p.slug, title: p.title })) };
+  return recentPostsCache.items;
+}
+const clearRecentPostsCache = () => { recentPostsCache = { at: 0, items: [] }; };
+
 /** The logged-in user (database row) or null. */
 export async function currentUser(req) {
   return userForSession(getCookie(req, SESSION_COOKIE));
@@ -142,6 +151,7 @@ async function googleCallback(req, res, url, ctx) {
       user = await createUser({ email: claims.email, name: claims.name ?? '', googleSub: claims.sub, emailVerified: true });
     }
   }
+  ctx.onAuth?.(user);
   redirect(res, '/app/', { 'Set-Cookie': [clear, await startSession(req, user)] });
 }
 
@@ -178,6 +188,7 @@ async function route(req, res, url, path, ctx) {
       telegramChannel: process.env.TELEGRAM_CHANNEL_URL || '',
       adsenseClient: /^ca-pub-\d{10,20}$/.test(process.env.ADSENSE_CLIENT ?? '') ? process.env.ADSENSE_CLIENT : '',
       adsenseFeedSlot: process.env.ADSENSE_SLOT_FEED || '',
+      recentPosts: await recentBlogPosts(),
     });
   }
 
@@ -209,6 +220,7 @@ async function route(req, res, url, path, ctx) {
     if (user && !user.password_hash) throw new HttpError(400, 'Tài khoản này đăng nhập bằng Google. Bấm "Tiếp tục với Google".');
     if (!user || !(await checkPassword(String(body.password ?? ''), user.password_hash))) throw new HttpError(401, 'Email hoặc mật khẩu không đúng.');
     perEmail.reset(email);
+    ctx.onAuth?.(user);
     return send(res, 200, { user: publicUser(user) }, undefined, { 'Set-Cookie': await startSession(req, user) });
   }
 
@@ -219,7 +231,10 @@ async function route(req, res, url, path, ctx) {
 
   if (method === 'GET' && path === '/api/auth/me') {
     const user = await currentUser(req);
-    return user ? send(res, 200, { user: publicUser(user) }) : send(res, 401, { error: 'Bạn chưa đăng nhập.' });
+    if (!user) return send(res, 401, { error: 'Bạn chưa đăng nhập.' });
+    const pub = publicUser(user);
+    if (!pub.needsConsent) ctx.onAuth?.(user);
+    return send(res, 200, { user: pub });
   }
 
   if (method === 'POST' && path === '/api/auth/consent') {
@@ -396,7 +411,9 @@ async function route(req, res, url, path, ctx) {
       return send(res, 200, { posts: await listPosts({ publishedOnly: false, limit: 500 }) });
     }
     if (method === 'POST' && path === '/api/admin/posts') {
-      return send(res, 201, { post: await createPost(await readJson(req, 262144), user.id) });
+      const created = await createPost(await readJson(req, 262144), user.id);
+      clearRecentPostsCache();
+      return send(res, 201, { post: created });
     }
     if (method === 'POST' && path === '/api/admin/blog/preview') {
       const { body } = await readJson(req, 262144);
@@ -410,10 +427,13 @@ async function route(req, res, url, path, ctx) {
         return p ? send(res, 200, { post: p }) : send(res, 404, { error: 'Không tìm thấy bài viết.' });
       }
       if (method === 'POST' && post[2]) {
-        return (await removePost(id)) ? send(res, 200, { ok: true }) : send(res, 404, { error: 'Không tìm thấy bài viết.' });
+        const removed = await removePost(id);
+        if (removed) clearRecentPostsCache();
+        return removed ? send(res, 200, { ok: true }) : send(res, 404, { error: 'Không tìm thấy bài viết.' });
       }
       if (method === 'POST') {
         const p = await updatePost(id, await readJson(req, 262144));
+        if (p) clearRecentPostsCache();
         return p ? send(res, 200, { post: p }) : send(res, 404, { error: 'Không tìm thấy bài viết.' });
       }
     }
