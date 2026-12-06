@@ -14,6 +14,7 @@ import { findUserById } from './accounts.js';
 import { requireUser, HttpError } from './routes-account.js';
 import { send, readJson } from './http.js';
 import { sendApplicationEmail } from './email.js';
+import { invalidateJobDescription } from './routes-feed.js';
 
 const POST_DAYS = 30;
 const MAX_OPEN_POSTS = 5;
@@ -89,6 +90,7 @@ export async function approvePost(id, appUrl) {
         posted_at = excluded.posted_at, first_seen = excluded.first_seen, last_seen = excluded.last_seen, flag = 'verified'
     `, [jobId, p.title, p.company, `${appUrl}/viec-lam/${p.id}`, p.description, JSON.stringify(p.skills ?? []), p.kind, budget, p.budget_min_usd, p.budget_max_usd, t]);
     const updated = await tx(`UPDATE job_posts SET status = 'approved', job_id = $2, approved_at = $3, expires_at = $4, reject_reason = NULL, updated_at = $3 WHERE id = $1 RETURNING *`, [id, jobId, t, expires]);
+    invalidateJobDescription(jobId);
     return updated.rows[0] ?? null;
   });
 }

@@ -82,8 +82,33 @@ function feedItem(row, scored) {
 // read from the database only for jobs not scored yet and for the jobs shown.
 const scoreCache = new Map(); // userId -> { version, scores: Map(jobId -> { score, matched, regionOk }) }
 const warmInflight = new Map(); // userId -> Promise<void>
+// Shared across every user: job descriptions rarely change, so caching the first 3,000 chars
+// in RAM avoids pulling ~10 MB from Neon on every user's cold first load.
+const descCache = new Map(); // jobId -> string (up to 3000 chars)
+const DESC_CACHE_MAX = 5000;
+const DESC_LEN = 3000;
 const SCORE_CACHE_USERS = 300;
 const SCORE_CACHE_PER_USER = 5000;
+
+export function invalidateJobDescription(id) {
+  if (id) descCache.delete(id);
+}
+
+function cacheDesc(id, text) {
+  if (descCache.size >= DESC_CACHE_MAX && !descCache.has(id)) descCache.delete(descCache.keys().next().value);
+  descCache.set(id, text);
+}
+
+/** Pre-loads recent 21-day job descriptions into RAM at server startup so the first visitor waits far less. */
+export async function warmDescriptions() {
+  const cutoff = new Date(Date.now() - FEED_DAYS * 864e5).toISOString();
+  const { rows } = await q(
+    `SELECT id, LEFT(description, ${DESC_LEN}) AS description FROM jobs WHERE COALESCE(posted_at, first_seen) >= $1 ORDER BY COALESCE(posted_at, first_seen) DESC LIMIT $2`,
+    [cutoff, DESC_CACHE_MAX],
+  );
+  for (const r of rows) cacheDesc(r.id, r.description ?? '');
+  return rows.length;
+}
 
 function scoresFor(user, profile) {
   const version = `${profile.updated_at ?? ''}`;
@@ -97,10 +122,23 @@ function scoresFor(user, profile) {
   return entry.scores;
 }
 
-async function descriptions(ids, length) {
-  if (!ids.length) return new Map();
-  const { rows } = await q(`SELECT id, LEFT(description, ${length}) AS description FROM jobs WHERE id = ANY($1)`, [ids]);
-  return new Map(rows.map((r) => [r.id, r.description ?? '']));
+async function descriptions(ids) {
+  const out = new Map();
+  if (!ids.length) return out;
+  const missing = [];
+  for (const id of ids) {
+    if (descCache.has(id)) out.set(id, descCache.get(id));
+    else missing.push(id);
+  }
+  if (missing.length) {
+    const { rows } = await q(`SELECT id, LEFT(description, ${DESC_LEN}) AS description FROM jobs WHERE id = ANY($1)`, [missing]);
+    for (const r of rows) {
+      const text = r.description ?? '';
+      cacheDesc(r.id, text);
+      out.set(r.id, text);
+    }
+  }
+  return out;
 }
 
 /**
@@ -121,7 +159,7 @@ export function warmFeed(user, config) {
     `, [user.id, cutoff]);
     const scores = scoresFor(user, profile);
     const unscored = rows.filter((r) => !scores.has(r.id));
-    const texts = await descriptions(unscored.map((r) => r.id), 6000);
+    const texts = await descriptions(unscored.map((r) => r.id));
     for (const r of unscored) {
       if (scores.size >= SCORE_CACHE_PER_USER) scores.delete(scores.keys().next().value);
       scores.set(r.id, scoreRow({ ...r, description: texts.get(r.id) ?? '' }, scoring));
@@ -158,7 +196,7 @@ export async function feed(user, params, config, { cacheLimit = SCORE_CACHE_PER_
     if (cached) rowScores.set(r.id, cached);
     else unscored.push(r);
   }
-  const texts = await descriptions(unscored.map((r) => r.id), 6000);
+  const texts = await descriptions(unscored.map((r) => r.id));
   for (const r of unscored) {
     const scored = scoreRow({ ...r, description: texts.get(r.id) ?? '' }, scoring);
     rowScores.set(r.id, scored);
@@ -196,8 +234,8 @@ export async function feed(user, params, config, { cacheLimit = SCORE_CACHE_PER_
 
   const page = shown.slice(0, FEED_LIMIT);
   const missingTexts = page.filter((it) => !texts.has(it.id)).map((it) => it.id);
-  const extraTexts = await descriptions(missingTexts, 3000);
-  for (const it of page) it.description = (texts.get(it.id) ?? extraTexts.get(it.id) ?? '').slice(0, 3000);
+  const extraTexts = await descriptions(missingTexts);
+  for (const it of page) it.description = texts.get(it.id) ?? extraTexts.get(it.id) ?? '';
   return {
     jobs: page,
     total: shown.length,

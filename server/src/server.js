@@ -9,7 +9,7 @@ import { getTelegramSettings, saveTelegramSettings, inQuietHours, localTime } fr
 import { telegramConfigured, sendTelegram, formatJob, explainTelegramError, webhookSecret, setupWebhook, handleUpdate } from './telegram.js';
 import { aiConfigured, applyKit } from './ai.js';
 import { handleAccountRoutes } from './routes-account.js';
-import { handleFeedRoutes, warmFeed } from './routes-feed.js';
+import { handleFeedRoutes, warmFeed, warmDescriptions } from './routes-feed.js';
 import { highlightsFor } from './highlights.js';
 import { serveApp } from './static.js';
 import { linkChat } from './telegram-users.js';
@@ -307,11 +307,14 @@ server.listen(PORT, HOST, () => {
   console.log(`Account emails: ${status(['RESEND_API_KEY', 'EMAIL_FROM'])}`);
   console.log(`CV storage: ${storageConfigured() ? 'Cloudflare R2 / S3' : 'Postgres (set R2_* to offload PDFs)'}`);
   console.log(`Admins: ${process.env.ADMIN_EMAILS?.trim() ? 'set' : 'none (set ADMIN_EMAILS)'}`);
+  // Pre-load recent job descriptions into RAM right after listening so the first user's feed is fast.
+  warmDescriptions().catch((err) => console.error(`[feed] warm descriptions failed: ${err.message}`));
 });
 
-// Scans while the server is awake. On Render's free plan the server sleeps when
-// nobody visits, so the cron job calling /api/cron/scan does the regular scans.
-// Each source keeps its own minimum interval, so extra triggers cost nothing.
+// Scans while the server is awake. Delay the first scan slightly on boot so waking Render
+// gives full CPU & DB priority to the visitor who woke the server.
 const tick = () => runOnce().catch((err) => console.error('run failed:', err));
-tick();
+const bootDelayMs = process.env.TEST_PUBLIC_URL ? 0 : 15000;
+if (bootDelayMs) setTimeout(tick, bootDelayMs);
+else tick();
 setInterval(tick, config.intervalMinutes * 60000);

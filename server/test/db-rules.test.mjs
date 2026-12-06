@@ -5,7 +5,7 @@ const { saveProfile } = await import(R + 'profiles.js');
 const { clientIp, limiter } = await import(R + 'http.js');
 const { checkoutInfo } = await import(R + 'billing.js');
 const { tag } = await import(R + 'sources.js');
-const { feed, warmFeed } = await import(R + 'routes-feed.js');
+const { feed, warmFeed, warmDescriptions } = await import(R + 'routes-feed.js');
 const { loadConfig } = await import(R + 'util.js');
 await initDb();
 const checks = [];
@@ -97,6 +97,7 @@ const [, warmedFeed] = await Promise.all([
   feed(warmUser, new URLSearchParams('tab=new&minScore=-999'), loadConfig()),
 ]);
 check('warmFeed() + concurrent feed() resolve cleanly with full scored results', warmedFeed.jobs.length === 150 && warmedFeed.total >= 200);
+check('warmDescriptions() pre-loads recent descriptions into shared RAM cache', (await warmDescriptions()) >= 200);
 
 console.log(`\n${checks.filter(Boolean).length}/${checks.length} checks passed`);
 process.exit(checks.every(Boolean) ? 0 : 1);

@@ -76,6 +76,12 @@ check('large responses are gzip-compressed when client accepts gzip', h.headers.
 check('no HSTS over plain http', !h.headers.get('strict-transport-security'));
 h = await fetch(B + '/app/login');
 check('the app gets a strict Content-Security-Policy', /default-src 'self'/.test(h.headers.get('content-security-policy') ?? '') && /frame-ancestors 'none'/.test(h.headers.get('content-security-policy')));
+const appHtml = await h.text();
+const jsAsset = appHtml.match(/src="(\/app\/assets\/[^"]+\.js)"/)?.[1];
+if (jsAsset) {
+  const a = await fetch(B + jsAsset, { headers: { 'Accept-Encoding': 'gzip' } });
+  check('built Vite JS asset is gzip-compressed and immutable-cached', a.status === 200 && a.headers.get('content-encoding') === 'gzip' && (a.headers.get('cache-control') ?? '').includes('immutable'));
+}
 h = await fetch(B + '/', { headers: { 'X-Forwarded-Proto': 'https' } });
 check('HSTS behind https (Render)', (h.headers.get('strict-transport-security') ?? '').includes('max-age=31536000'));
 

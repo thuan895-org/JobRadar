@@ -3,6 +3,7 @@
 // routing works on reload. Built assets have hashed names and are cached for a year.
 import { readFile, stat } from 'node:fs/promises';
 import { join, normalize, extname, sep } from 'node:path';
+import { gzipSync } from 'node:zlib';
 import { ROOT } from './util.js';
 import { send } from './http.js';
 
@@ -15,6 +16,9 @@ const TYPES = {
   '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.ico': 'image/x-icon', '.json': 'application/json',
   '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.webp': 'image/webp',
 };
+const COMPRESS_EXT = new Set(['.html', '.js', '.css', '.svg', '.json', '.txt']);
+// Hashed Vite assets never change between restarts: cache raw + gzipped buffers in RAM.
+const assetCache = new Map(); // file -> { raw: Buffer, gz: Buffer | null }
 
 async function fileIfExists(path) {
   try {
@@ -54,11 +58,23 @@ export async function serveApp(req, res, url) {
     return true;
   }
   const isAsset = file.includes(`${sep}assets${sep}`);
+  const ext = extname(file);
+  const acceptsGzip = /\bgzip\b/i.test(req.headers['accept-encoding'] ?? '');
+  let entry = isAsset ? assetCache.get(file) : null;
+  if (!entry) {
+    const raw = await readFile(file);
+    const gz = COMPRESS_EXT.has(ext) && raw.length >= 512 ? gzipSync(raw) : null;
+    entry = { raw, gz };
+    if (isAsset && assetCache.size < 100) assetCache.set(file, entry);
+  }
+  const useGzip = Boolean(acceptsGzip && entry.gz);
+  const body = useGzip ? entry.gz : entry.raw;
   res.writeHead(200, {
-    'Content-Type': TYPES[extname(file)] ?? 'application/octet-stream',
+    'Content-Type': TYPES[ext] ?? 'application/octet-stream',
     'Cache-Control': isAsset ? 'public, max-age=31536000, immutable' : 'no-store',
     'X-Content-Type-Options': 'nosniff',
+    ...(useGzip ? { 'Content-Encoding': 'gzip', Vary: 'Accept-Encoding' } : {}),
   });
-  res.end(req.method === 'HEAD' ? undefined : await readFile(file));
+  res.end(req.method === 'HEAD' ? undefined : body);
   return true;
 }
