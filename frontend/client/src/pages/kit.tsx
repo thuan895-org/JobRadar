@@ -22,11 +22,22 @@ export type Kit = {
 const UNIT: Record<string, string> = { fixed: 'trọn gói', hourly: '/giờ', monthly_salary: '/tháng', yearly_salary: '/năm' };
 
 function CopyButton({ text }: { text: string }) {
-  const [done, setDone] = useState(false);
+  const [state, setState] = useState<'idle' | 'ok' | 'fail'>('idle');
   return (
-    <button type="button" onClick={async () => { await navigator.clipboard.writeText(text).catch(() => {}); setDone(true); setTimeout(() => setDone(false), 1500); }}
-      className="shrink-0 rounded-md border border-line px-2 py-1 text-xs font-medium text-muted hover:border-brand hover:text-brand">
-      {done ? '✓ Đã copy' : 'Copy'}
+    <button
+      type="button"
+      onClick={async () => {
+        try {
+          await navigator.clipboard.writeText(text);
+          setState('ok');
+        } catch {
+          setState('fail');
+        }
+        setTimeout(() => setState('idle'), 1500);
+      }}
+      className="shrink-0 rounded-md border border-line px-2 py-1 text-xs font-medium text-muted hover:border-brand hover:text-brand"
+    >
+      {state === 'ok' ? '✓ Đã copy' : state === 'fail' ? 'Copy lỗi' : 'Copy'}
     </button>
   );
 }
@@ -47,43 +58,54 @@ const bullets = (items: string[]) => <ul className="list-disc space-y-1 pl-5">{i
 
 export function KitDialog({ job, onClose, onSaved }: { job: { id: string; title: string; url: string } | null; onClose: () => void; onSaved: (id: string) => void }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const abortRef = useRef<AbortController | null>(null);
+  const seqRef = useRef(0);
   const [kit, setKit] = useState<Kit | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
-  const load = async (regenerate: boolean) => {
-    if (!job) return;
+  const load = async (target: { id: string }, regenerate: boolean) => {
+    abortRef.current?.abort();
+    const ac = new AbortController();
+    abortRef.current = ac;
+    const seq = ++seqRef.current;
     setBusy(true);
     setError('');
     try {
-      const r = await api<{ kit: Kit }>(`/api/feed/${encodeURIComponent(job.id)}/apply-kit`, { body: { regenerate }, timeoutMs: 150000 });
+      const r = await api<{ kit: Kit }>(`/api/feed/${encodeURIComponent(target.id)}/apply-kit`, { body: { regenerate }, timeoutMs: 150000, signal: ac.signal });
+      if (ac.signal.aborted || seq !== seqRef.current) return;
       setKit(r.kit);
-      onSaved(job.id);
+      onSaved(target.id);
     } catch (err) {
+      if (ac.signal.aborted || seq !== seqRef.current) return;
       setError((err as Error).message);
     } finally {
-      setBusy(false);
+      if (seq === seqRef.current) setBusy(false);
     }
   };
 
   useEffect(() => {
-    if (!job) return;
+    if (!job) {
+      abortRef.current?.abort();
+      return;
+    }
     setKit(null);
+    setError('');
     ref.current?.showModal();
-    load(false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    void load(job, false);
+    return () => { abortRef.current?.abort(); };
   }, [job?.id]);
 
   const b = kit?.bid ?? {};
   return (
-    <dialog ref={ref} onClose={onClose}
+    <dialog ref={ref} onClose={() => { abortRef.current?.abort(); onClose(); }}
       className="m-auto max-h-[calc(100vh-2rem)] w-[min(780px,calc(100vw-1.5rem))] rounded-2xl border border-line bg-surface p-0 text-text backdrop:bg-black/50">
       <div className="sticky top-0 z-10 flex items-start gap-3 border-b border-line bg-surface px-5 py-4">
         <div className="min-w-0 flex-1">
           <div className="text-xs font-semibold tracking-wide text-brand uppercase">Chuẩn bị apply</div>
           <h2 className="mt-0.5 truncate text-lg font-semibold">{job?.title}</h2>
         </div>
-        <Button onClick={() => load(true)} disabled={busy}>↻ Viết lại</Button>
+        <Button onClick={() => job && void load(job, true)} disabled={busy || !job}>↻ Viết lại</Button>
         <Button onClick={() => ref.current?.close()}>Đóng</Button>
       </div>
       <div className="space-y-3 px-5 py-5">

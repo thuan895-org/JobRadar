@@ -219,13 +219,17 @@ function CvUpload({ onDone, onSkip }: { onDone: (draft: Draft) => void; onSkip: 
       const res = await fetch('/api/profile/cv?analyze=1', {
         method: 'POST',
         headers: { 'Content-Type': 'application/pdf', 'X-File-Name': encodeURIComponent(file.name), 'X-AI-Consent': 'yes' },
+        credentials: 'same-origin',
         body: file,
+        signal: AbortSignal.timeout(120000),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new ApiError(res.status, data.error ?? `Lỗi ${res.status}`);
       onDone(data.draft);
     } catch (err) {
-      setError((err as Error).message);
+      if (err instanceof ApiError) setError(err.message);
+      else if ((err as Error).name === 'TimeoutError') setError('AI phản hồi quá chậm. Vui lòng thử lại sau ít phút.');
+      else setError('Không kết nối được server. Kiểm tra mạng rồi thử lại.');
     } finally {
       setBusy(false);
     }
@@ -235,9 +239,10 @@ function CvUpload({ onDone, onSkip }: { onDone: (draft: Draft) => void; onSkip: 
     <Card className="space-y-5">
       <div
         onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={onDrop}
-        onClick={() => input.current?.click()} role="button" tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && input.current?.click()}
+        onClick={() => input.current?.click()} role="button" tabIndex={0}
+        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.current?.click(); } }}
         className={`grid cursor-pointer place-items-center rounded-xl border-2 border-dashed px-6 py-10 text-center transition ${over ? 'border-brand bg-brand-soft' : 'border-line hover:border-brand'}`}>
-        <input ref={input} type="file" accept="application/pdf,.pdf" className="hidden" onChange={(e) => pick(e.target.files?.[0])} />
+        <input ref={input} type="file" accept="application/pdf,.pdf" className="hidden" onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ''; }} />
         <div className="text-3xl" aria-hidden="true">📄</div>
         <div className="mt-2 font-medium">{file ? file.name : 'Kéo CV vào đây hoặc bấm để chọn'}</div>
         <div className="mt-1 text-sm text-muted">{file ? `${(file.size / 1024).toFixed(0)} KB` : 'PDF, tối đa 2 MB'}</div>
@@ -298,6 +303,7 @@ export function ProfilePage() {
   const { data, error, reload } = useProfile();
   const [saved, setSaved] = useState(false);
   const [cvBusy, setCvBusy] = useState(false);
+  const [cvError, setCvError] = useState('');
   if (error) return <AppLayout><Alert kind="error">{error}</Alert></AppLayout>;
   if (!data) return <AppLayout><div className="py-20 text-center text-brand"><Spinner /></div></AppLayout>;
   const cv = data.profile;
@@ -312,6 +318,7 @@ export function ProfilePage() {
           <Link to="/onboarding" className="text-sm font-semibold text-brand hover:underline">Tải CV mới để AI điền lại</Link>
         </div>
         {saved && <Alert kind="success">Đã lưu hồ sơ.</Alert>}
+        {cvError && <Alert kind="error">{cvError}</Alert>}
         <Card className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <div className="font-semibold">CV</div>
@@ -320,11 +327,23 @@ export function ProfilePage() {
           {cv.cv_name && (
             <div className="flex gap-2">
               <a href="/api/profile/cv" className="rounded-lg border border-line px-3.5 py-2 text-sm font-semibold hover:border-brand">Tải về</a>
-              <Button variant="danger" busy={cvBusy} onClick={async () => { setCvBusy(true); await api('/api/profile/cv/remove', { body: {} }).catch(() => {}); await reload(); setCvBusy(false); }}>Xoá CV</Button>
+              <Button variant="danger" busy={cvBusy} onClick={async () => {
+                if (!confirm('Xoá CV đã tải lên? (Hồ sơ kỹ năng vẫn được giữ nguyên)')) return;
+                setCvBusy(true);
+                setCvError('');
+                try {
+                  await api('/api/profile/cv/remove', { body: {} });
+                  await reload();
+                } catch (e) {
+                  setCvError((e as Error).message);
+                } finally {
+                  setCvBusy(false);
+                }
+              }}>Xoá CV</Button>
             </div>
           )}
         </Card>
-        <ProfileForm key={data.profile.updated_at} initial={data.profile} catalog={data.catalog} submitLabel="Lưu hồ sơ"
+        <ProfileForm initial={data.profile} catalog={data.catalog} submitLabel="Lưu hồ sơ"
           onSaved={() => { setSaved(true); window.scrollTo(0, 0); reload(); }} />
       </div>
     </AppLayout>

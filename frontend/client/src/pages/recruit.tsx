@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { Alert, Button, Card, Field, Pills, Spinner, TagInput, TextArea, api } from '@jobradar/shared';
 import { AppLayout } from '../layouts';
 import { Link, navigate } from '../router';
+import { ReportDialog } from './report';
 
 type Post = {
   id: string; title: string; company: string; companyUrl: string; description: string; skills: string[]; kind: string;
@@ -113,7 +114,11 @@ export function EmployerPage() {
                 {p.applyMode === 'in_app' && (p.status === 'approved' || p.status === 'closed') && <Link to={`/employer/${p.id}`} className="rounded-lg border border-line px-3.5 py-2 text-sm font-semibold hover:border-brand">{p.applicants ?? 0} ứng viên</Link>}
                 {p.status === 'approved' && <a href={`/viec-lam/${p.id}`} target="_blank" rel="noopener" className="rounded-lg border border-line px-3.5 py-2 text-sm font-semibold hover:border-brand">Xem tin ↗</a>}
                 {p.status !== 'closed' && <Button onClick={() => setEditing(p)}>Sửa</Button>}
-                {p.status === 'approved' && <Button variant="danger" onClick={async () => { if (confirm('Đóng tin này? Tin sẽ không nhận thêm hồ sơ.')) { await api(`/api/employer/posts/${p.id}/close`, { body: {} }); load(); } }}>Đóng tin</Button>}
+                {p.status === 'approved' && <Button variant="danger" onClick={async () => {
+                  if (!confirm('Đóng tin này? Tin sẽ không nhận thêm hồ sơ.')) return;
+                  try { await api(`/api/employer/posts/${p.id}/close`, { body: {} }); load(); }
+                  catch (err) { setError((err as Error).message); }
+                }}>Đóng tin</Button>}
               </div>
             </div>
           </Card>
@@ -130,8 +135,13 @@ export function ApplicantsPage({ postId }: { postId: string }) {
   const load = () => api<{ post: Post; applications: Application[] }>(`/api/employer/posts/${postId}/applications`).then(setData).catch((e) => setError(e.message));
   useEffect(() => { load(); }, [postId]);
   const setStatus = async (a: Application, status: Application['status']) => {
-    await api(`/api/employer/applications/${a.id}/status`, { body: { status } });
-    load();
+    setError('');
+    try {
+      await api(`/api/employer/applications/${a.id}/status`, { body: { status } });
+      load();
+    } catch (err) {
+      setError((err as Error).message);
+    }
   };
   return (
     <AppLayout>
@@ -180,6 +190,7 @@ export function JobDetailPage({ postId }: { postId: string }) {
   const [consent, setConsent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [sendError, setSendError] = useState('');
+  const [reporting, setReporting] = useState(false);
   const load = () => api<NonNullable<typeof data>>(`/api/board/${postId}`).then(setData).catch((e) => setError(e.message));
   useEffect(() => { load(); }, [postId]);
   if (error) return <AppLayout><div className="mx-auto max-w-3xl space-y-4"><Alert kind="error">{error}</Alert><Link to="/" className="text-sm text-brand">← Danh sách job</Link></div></AppLayout>;
@@ -188,7 +199,10 @@ export function JobDetailPage({ postId }: { postId: string }) {
   return (
     <AppLayout>
       <div className="mx-auto max-w-3xl space-y-4">
-        <Link to="/" className="text-sm text-muted hover:text-text">← Danh sách job</Link>
+        <div className="flex items-center justify-between gap-3">
+          <Link to="/" className="text-sm text-muted hover:text-text">← Danh sách job</Link>
+          {!data.own && <button type="button" onClick={() => setReporting(true)} className="text-sm text-muted hover:text-warn">⚑ Báo cáo tin này</button>}
+        </div>
         <Card>
           <span className="rounded-full bg-good-soft px-2.5 py-0.5 text-xs font-semibold text-good">✓ Đăng trực tiếp trên JobRadar</span>
           <h1 className="mt-3 text-2xl font-bold tracking-tight">{p.title}</h1>
@@ -228,29 +242,41 @@ export function JobDetailPage({ postId }: { postId: string }) {
                 </label>
                 {sendError && <Alert kind="error">{sendError}</Alert>}
                 <Button variant="primary" type="submit" busy={busy} disabled={!consent}>Gửi hồ sơ</Button>
-                <p className="text-xs text-muted">Nhà tuyển dụng không được thu phí ứng viên. Nếu được yêu cầu chuyển tiền, đừng làm theo và hãy báo cáo tin này.</p>
+                <p className="text-xs text-muted">
+                  Nhà tuyển dụng không được thu phí ứng viên. Nếu được yêu cầu chuyển tiền, đừng làm theo và hãy{' '}
+                  <button type="button" onClick={() => setReporting(true)} className="font-semibold text-warn underline">báo cáo tin này</button>.
+                </p>
               </form>
             </Card>
           )}
       </div>
+      <ReportDialog job={reporting ? { id: `jobradar:${p.id}`, title: p.title } : null} onClose={() => setReporting(false)} />
     </AppLayout>
   );
 }
 
 export function MyApplicationsPage() {
   const [rows, setRows] = useState<{ id: string; status: Application['status']; created_at: string; post_id: string; title: string; company: string; post_status: string }[] | null>(null);
-  useEffect(() => { api<{ applications: NonNullable<typeof rows> }>('/api/applications').then((r) => setRows(r.applications)).catch(() => setRows([])); }, []);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    api<{ applications: NonNullable<typeof rows> }>('/api/applications')
+      .then((r) => setRows(r.applications))
+      .catch((e) => setError((e as Error).message));
+  }, []);
   return (
     <AppLayout>
       <div className="mx-auto max-w-3xl space-y-4">
         <h1 className="text-2xl font-bold tracking-tight">Đơn đã gửi</h1>
         <p className="text-sm text-muted">Các tin tuyển dụng trên JobRadar bạn đã ứng tuyển. Job ở trang khác, đánh dấu "Đã nộp" trong danh sách job.</p>
-        {!rows && <div className="py-10 text-center text-brand"><Spinner /></div>}
+        {error && <Alert kind="error">{error}</Alert>}
+        {!rows && !error && <div className="py-10 text-center text-brand"><Spinner /></div>}
         {rows && !rows.length && <Card className="py-10 text-center text-muted">Bạn chưa ứng tuyển tin nào trên JobRadar.</Card>}
         {rows?.map((a) => (
           <Card key={a.id} className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <button onClick={() => navigate(`/jobs/${a.post_id}`)} className="text-left font-semibold hover:text-brand">{a.title}</button>
+              {a.post_status === 'approved'
+                ? <button onClick={() => navigate(`/jobs/${a.post_id}`)} className="text-left font-semibold hover:text-brand">{a.title}</button>
+                : <div className="font-semibold text-muted">{a.title}</div>}
               <div className="text-sm text-muted">{a.company} · gửi {date(a.created_at)}{a.post_status === 'closed' ? ' · tin đã đóng' : ''}</div>
             </div>
             <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${a.status === 'shortlisted' ? 'bg-good-soft text-good' : a.status === 'rejected' ? 'bg-bg text-muted' : 'bg-brand-soft text-brand'}`}>{APP_STATUS[a.status]}</span>

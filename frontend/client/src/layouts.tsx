@@ -1,6 +1,6 @@
-import { useState, type ReactNode } from 'react';
-import { Logo } from '@jobradar/shared';
-import { Link, navigate } from './router';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Logo, daysLeft } from '@jobradar/shared';
+import { Link, navigate, useRoute } from './router';
 import { useSession } from './session';
 import { PlanBadge } from './pages/plans';
 
@@ -50,38 +50,58 @@ export function AuthLayout({ title, subtitle, children }: { title: string; subti
 /** Pages behind the login: top bar with navigation and the user menu. */
 export function AppLayout({ children }: { children: ReactNode }) {
   const { user, logout } = useSession();
+  const { path } = useRoute();
   const [open, setOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
   const initial = (user?.name || user?.email || '?').trim().charAt(0).toUpperCase();
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: PointerEvent) => {
+      if (!menuRef.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    document.addEventListener('pointerdown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('pointerdown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
+  const navCls = (active: boolean) => `rounded-md px-2 py-1.5 sm:px-3 ${active ? 'bg-brand-soft font-semibold text-brand' : 'text-muted hover:bg-bg hover:text-text'}`;
+  const planNote = !user ? '' : user.plan === 'pro' ? 'Gói Pro' : user.plan === 'trial' ? `Dùng thử · còn ${daysLeft(user.trialEndsAt)} ngày` : 'Gói Free';
   return (
     <div className="min-h-screen">
       <header className="sticky top-0 z-10 border-b border-line bg-surface/90 backdrop-blur">
         <div className="mx-auto flex max-w-5xl items-center gap-2 px-4 py-3 sm:gap-6">
           <Link to="/"><Logo /></Link>
           <nav className="flex gap-0.5 text-sm font-medium whitespace-nowrap sm:gap-1">
-            <Link to="/" className="rounded-md px-2 py-1.5 text-muted hover:bg-bg hover:text-text sm:px-3">Job</Link>
-            <Link to="/profile" className="rounded-md px-2 py-1.5 text-muted hover:bg-bg hover:text-text sm:px-3">Hồ sơ</Link>
-            <Link to="/employer" className="hidden rounded-md px-2 py-1.5 text-muted hover:bg-bg hover:text-text sm:inline sm:px-3">Đăng tuyển</Link>
+            <Link to="/" className={navCls(path === '/' || path.startsWith('/jobs/'))}>Job</Link>
+            <Link to="/profile" className={navCls(path === '/profile' || path === '/onboarding')}>Hồ sơ</Link>
+            <Link to="/employer" className={`hidden sm:inline ${navCls(path === '/employer' || path.startsWith('/employer/'))}`}>Đăng tuyển</Link>
             {user?.role === 'admin' && <a href="/admin/" className="rounded-md px-2 py-1.5 text-muted hover:bg-bg hover:text-text sm:px-3">Admin</a>}
           </nav>
-          <div className="relative ml-auto flex items-center gap-3">
+          <div ref={menuRef} className="relative ml-auto flex items-center gap-3">
             {user && <PlanBadge user={user} />}
-            <button onClick={() => setOpen(!open)} aria-expanded={open} aria-label="Menu tài khoản"
+            <button onClick={() => setOpen((v) => !v)} aria-expanded={open} aria-haspopup="menu" aria-label="Menu tài khoản"
               className="grid size-9 place-items-center rounded-full bg-brand-soft font-semibold text-brand hover:ring-2 hover:ring-brand/30">
               {initial}
             </button>
             {open && (
-              <div className="absolute top-full right-0 mt-2 w-60 rounded-xl border border-line bg-surface p-2 shadow-lg" onMouseLeave={() => setOpen(false)}>
+              <div role="menu" className="absolute top-full right-0 mt-2 w-60 rounded-xl border border-line bg-surface p-2 shadow-lg">
                 <div className="px-3 py-2">
                   <div className="truncate font-medium">{user?.name || 'Bạn'}</div>
                   <div className="truncate text-xs text-muted">{user?.email}</div>
+                  {planNote && <div className="mt-1 text-xs font-medium text-brand sm:hidden">{planNote}</div>}
                 </div>
-                <Link to="/profile" onClick={() => setOpen(false)} className="block rounded-lg px-3 py-2 text-sm hover:bg-bg">Hồ sơ</Link>
-                <Link to="/applications" onClick={() => setOpen(false)} className="block rounded-lg px-3 py-2 text-sm hover:bg-bg">Đơn đã gửi</Link>
-                <Link to="/employer" onClick={() => setOpen(false)} className="block rounded-lg px-3 py-2 text-sm hover:bg-bg">Đăng tuyển</Link>
-                <Link to="/telegram" onClick={() => setOpen(false)} className="block rounded-lg px-3 py-2 text-sm hover:bg-bg">Telegram</Link>
-                <Link to="/pricing" onClick={() => setOpen(false)} className="block rounded-lg px-3 py-2 text-sm hover:bg-bg">Gói dịch vụ</Link>
-                <Link to="/account" onClick={() => setOpen(false)} className="block rounded-lg px-3 py-2 text-sm hover:bg-bg">Tài khoản</Link>
-                <button onClick={async () => { await logout(); navigate('/login'); }} className="block w-full rounded-lg px-3 py-2 text-left text-sm text-warn hover:bg-warn-soft">Đăng xuất</button>
+                <Link role="menuitem" to="/profile" onClick={() => setOpen(false)} className="block rounded-lg px-3 py-2 text-sm hover:bg-bg">Hồ sơ</Link>
+                <Link role="menuitem" to="/applications" onClick={() => setOpen(false)} className="block rounded-lg px-3 py-2 text-sm hover:bg-bg">Đơn đã gửi</Link>
+                <Link role="menuitem" to="/employer" onClick={() => setOpen(false)} className="block rounded-lg px-3 py-2 text-sm hover:bg-bg">Đăng tuyển</Link>
+                <Link role="menuitem" to="/telegram" onClick={() => setOpen(false)} className="block rounded-lg px-3 py-2 text-sm hover:bg-bg">Telegram</Link>
+                <Link role="menuitem" to="/pricing" onClick={() => setOpen(false)} className="block rounded-lg px-3 py-2 text-sm hover:bg-bg">Gói dịch vụ</Link>
+                <Link role="menuitem" to="/account" onClick={() => setOpen(false)} className="block rounded-lg px-3 py-2 text-sm hover:bg-bg">Tài khoản</Link>
+                <button role="menuitem" onClick={async () => { setOpen(false); await logout(); navigate('/login'); }} className="block w-full rounded-lg px-3 py-2 text-left text-sm text-warn hover:bg-warn-soft">Đăng xuất</button>
               </div>
             )}
           </div>

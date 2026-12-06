@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Alert, Card, Logo, Spinner, api, ApiError, daysLeft, type User } from '@jobradar/shared';
+import { Alert, Card, ErrorBoundary, Logo, Spinner, api, ApiError, daysLeft, type User } from '@jobradar/shared';
 import { AiUsage, Blog, JobPosts, Payments, Reports, Sources } from './sections';
 
 const PLAN = { trial: 'Dùng thử', pro: 'Pro', free: 'Free' } as const;
@@ -16,18 +16,22 @@ const SECTIONS = [
 const PAGES: Record<string, () => React.JSX.Element> = { users: Users, reports: Reports, sources: Sources, ai: AiUsage, payments: Payments, blog: Blog, jobposts: JobPosts };
 
 const fmt = (iso: string | null) => (iso ? new Date(iso).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' }) : '—');
+const fmtDate = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString('vi-VN', { dateStyle: 'short' }) : '—');
 
-function Gate({ state }: { state: 'login' | 'forbidden' | 'error' }) {
+function Gate({ state }: { state: 'login' | 'consent' | 'forbidden' | 'error' }) {
   return (
     <div className="grid min-h-screen place-items-center px-4">
       <Card className="w-full max-w-sm text-center">
         <Logo suffix="Admin" />
         <p className="mt-6 text-sm text-muted">
           {state === 'login' && 'Đăng nhập bằng tài khoản admin để tiếp tục.'}
+          {state === 'consent' && 'Tài khoản admin cần đồng ý Điều khoản mới trong ứng dụng trước khi vào trang quản trị.'}
           {state === 'forbidden' && 'Tài khoản này không có quyền admin. Thêm email vào ADMIN_EMAILS trên server để cấp quyền.'}
           {state === 'error' && 'Không kết nối được server.'}
         </p>
-        <a href="/app/login" className="mt-6 inline-flex rounded-lg bg-brand px-4 py-2.5 text-sm font-semibold text-on-brand">Đến trang đăng nhập</a>
+        <a href={state === 'login' ? '/app/login' : '/app/'} className="mt-6 inline-flex rounded-lg bg-brand px-4 py-2.5 text-sm font-semibold text-on-brand">
+          {state === 'login' ? 'Đến trang đăng nhập' : 'Mở ứng dụng'}
+        </a>
       </Card>
     </div>
   );
@@ -59,11 +63,12 @@ function Users() {
     }
   };
   const shown = useMemo(() => (users ?? []).filter((u) => `${u.name} ${u.email}`.toLowerCase().includes(q.trim().toLowerCase())), [users, q]);
-  if (error) return <Alert kind="error">{error}</Alert>;
+  if (!users && error) return <Alert kind="error">{error}</Alert>;
   if (!users) return <div className="py-10 text-center text-brand"><Spinner /></div>;
   const weekAgo = Date.now() - 7 * 864e5;
   return (
     <div className="space-y-6">
+      {error && <Alert kind="error">{error}</Alert>}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Tổng người dùng" value={users.length} />
         <Stat label="Mới trong 7 ngày" value={users.filter((u) => Date.parse(u.createdAt) > weekAgo).length} />
@@ -86,7 +91,7 @@ function Users() {
                 <tr key={u.id} className="hover:bg-bg/60">
                   <td className="px-4 py-3"><div className="font-medium">{u.name || '—'}</div><div className="text-xs text-muted">{u.email}</div></td>
                   <td className="px-4 py-3">
-                    <div className="font-medium">{PLAN[u.plan]}{u.plan === 'pro' ? ` · đến ${fmt(u.proUntil).split(' ')[0]}` : u.plan === 'trial' ? ` · còn ${daysLeft(u.trialEndsAt)} ngày` : ''}</div>
+                    <div className="font-medium">{PLAN[u.plan]}{u.plan === 'pro' ? ` · đến ${fmtDate(u.proUntil)}` : u.plan === 'trial' ? ` · còn ${daysLeft(u.trialEndsAt)} ngày` : ''}</div>
                     <button onClick={() => grant(u)} className="text-xs font-semibold text-brand hover:underline">+30 ngày Pro</button>
                   </td>
                   <td className="px-4 py-3">{[u.hasPassword && 'Mật khẩu', u.googleLinked && 'Google'].filter(Boolean).join(' + ')}{u.telegramLinked ? ' · Telegram' : ''}</td>
@@ -105,25 +110,44 @@ function Users() {
   );
 }
 
-export default function App() {
+function sectionFromHash() {
+  const h = window.location.hash.replace(/^#/, '');
+  return SECTIONS.some((s) => s.id === h) ? h : 'users';
+}
+
+function AdminApp() {
   const [me, setMe] = useState<User | null>(null);
-  const [state, setState] = useState<'loading' | 'ok' | 'login' | 'forbidden' | 'error'>('loading');
-  const [section, setSection] = useState('users');
+  const [state, setState] = useState<'loading' | 'ok' | 'login' | 'consent' | 'forbidden' | 'error'>('loading');
+  const [section, setSection] = useState(sectionFromHash);
+  useEffect(() => {
+    const onHash = () => setSection(sectionFromHash());
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
   useEffect(() => {
     api<{ user: User }>('/api/auth/me')
-      .then(({ user }) => { setMe(user); setState(user.role === 'admin' && !user.needsConsent ? 'ok' : 'forbidden'); })
+      .then(({ user }) => {
+        setMe(user);
+        if (user.role !== 'admin') setState('forbidden');
+        else if (user.needsConsent) setState('consent');
+        else setState('ok');
+      })
       .catch((e) => setState(e instanceof ApiError && e.status === 401 ? 'login' : 'error'));
   }, []);
   if (state === 'loading') return <div className="grid min-h-screen place-items-center text-brand"><Spinner /></div>;
   if (state !== 'ok') return <Gate state={state} />;
   const current = SECTIONS.find((s) => s.id === section)!;
+  const pickSection = (id: string) => {
+    setSection(id);
+    if (window.location.hash !== `#${id}`) window.location.hash = id;
+  };
   return (
     <div className="min-h-screen lg:grid lg:grid-cols-[240px_1fr]">
       <aside className="border-b border-line bg-surface p-4 lg:min-h-screen lg:border-r lg:border-b-0">
         <Logo suffix="Admin" />
         <nav className="mt-6 flex gap-1 overflow-x-auto lg:flex-col">
           {SECTIONS.map((s) => (
-            <button key={s.id} onClick={() => setSection(s.id)}
+            <button key={s.id} onClick={() => pickSection(s.id)}
               className={`flex shrink-0 items-center justify-between gap-3 rounded-lg px-3 py-2 text-left text-sm font-medium ${s.id === section ? 'bg-brand-soft text-brand' : 'text-muted hover:bg-bg hover:text-text'}`}>
               {s.label}
               {!s.ready && <span className="rounded bg-bg px-1.5 py-0.5 text-[10px] uppercase text-muted">sắp có</span>}
@@ -142,4 +166,8 @@ export default function App() {
       </main>
     </div>
   );
+}
+
+export default function App() {
+  return <ErrorBoundary><AdminApp /></ErrorBoundary>;
 }

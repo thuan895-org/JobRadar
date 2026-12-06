@@ -3,10 +3,16 @@ import { useEffect, useState, type AnchorHTMLAttributes, type MouseEvent } from 
 
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, ''); // "/app"
 
-/** The path inside the app, e.g. "/login" for /app/login. */
+/** The path inside the app, e.g. "/login" for /app/login. Trailing slashes are normalised. */
 function currentPath() {
   const p = window.location.pathname.startsWith(BASE) ? window.location.pathname.slice(BASE.length) : window.location.pathname;
-  return p || '/';
+  return p.replace(/\/+$/, '') || '/';
+}
+
+/** Keeps only safe in-app redirect targets (starting with single "/"). */
+export function safeNext(raw: string | null, fallback = '/') {
+  if (!raw || !raw.startsWith('/') || raw.startsWith('//')) return fallback;
+  return raw;
 }
 
 export function navigate(to: string, { replace = false } = {}) {

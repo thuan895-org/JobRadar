@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Alert, Button, Field, GoogleIcon, api, type User } from '@jobradar/shared';
 import { AuthLayout } from '../layouts';
-import { Link, navigate, useRoute } from '../router';
+import { Link, navigate, safeNext, useRoute } from '../router';
 import { useSession } from '../session';
 
 const GOOGLE_ERRORS: Record<string, string> = {
@@ -57,7 +57,7 @@ export function Login() {
       <GoogleButton label="Tiếp tục với Google" />
       <form className="space-y-4" onSubmit={(e) => run(e, async () => {
         setUser((await api<{ user: User }>('/api/auth/login', { body: { email, password } })).user);
-        navigate('/', { replace: true });
+        navigate(safeNext(search.get('next')), { replace: true });
       })}>
         {(error || urlError) && <Alert kind="error">{error || urlError}</Alert>}
         <Field label="Email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
@@ -98,19 +98,21 @@ export function Signup() {
 
 export function Forgot() {
   const [email, setEmail] = useState('');
-  const [done, setDone] = useState(false);
+  const [done, setDone] = useState<'sent' | 'off' | null>(null);
   const { busy, error, run } = useSubmit();
   return (
     <AuthLayout title="Quên mật khẩu" subtitle="Nhập email tài khoản, chúng tôi sẽ gửi liên kết để đặt mật khẩu mới.">
       {done ? (
         <div className="space-y-4">
-          <Alert kind="success">Nếu email này có tài khoản, bạn sẽ nhận được liên kết trong vài phút. Nhớ kiểm tra cả mục Spam.</Alert>
+          {done === 'sent'
+            ? <Alert kind="success">Nếu email này có tài khoản, bạn sẽ nhận được liên kết trong vài phút. Nhớ kiểm tra cả mục Spam.</Alert>
+            : <Alert>Chức năng gửi email chưa được bật trên server này. Nếu chạy local, hãy xem liên kết đặt lại mật khẩu trong log server.</Alert>}
           <Link to="/login" className="block text-center text-sm font-semibold text-brand hover:underline">Quay lại đăng nhập</Link>
         </div>
       ) : (
         <form className="space-y-4" onSubmit={(e) => run(e, async () => {
-          await api('/api/auth/forgot', { body: { email } });
-          setDone(true);
+          const r = await api<{ ok: boolean; emailEnabled?: boolean }>('/api/auth/forgot', { body: { email } });
+          setDone(r.emailEnabled === false ? 'off' : 'sent');
         })}>
           {error && <Alert kind="error">{error}</Alert>}
           <Field label="Email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
@@ -122,21 +124,28 @@ export function Forgot() {
   );
 }
 
+const verifyRequests = new Map<string, Promise<unknown>>();
+
 export function Reset() {
   const { setUser } = useSession();
   const { search } = useRoute();
+  const token = search.get('token')?.trim() ?? '';
   const [password, setPassword] = useState('');
   const { busy, error, run } = useSubmit();
   return (
     <AuthLayout title="Đặt mật khẩu mới" subtitle="Sau khi đổi, các thiết bị khác sẽ bị đăng xuất.">
-      <form className="space-y-4" onSubmit={(e) => run(e, async () => {
-        setUser((await api<{ user: User }>('/api/auth/reset', { body: { token: search.get('token'), password } })).user);
-        navigate('/', { replace: true });
-      })}>
-        {error && <Alert kind="error">{error} <Link to="/forgot" className="underline">Gửi lại liên kết</Link></Alert>}
-        <Field label="Mật khẩu mới" type="password" autoComplete="new-password" required minLength={8} hint="Ít nhất 8 ký tự." value={password} onChange={(e) => setPassword(e.target.value)} />
-        <Button variant="primary" block busy={busy} type="submit">Lưu mật khẩu</Button>
-      </form>
+      {!token ? (
+        <Alert kind="error">Liên kết đặt lại mật khẩu không hợp lệ hoặc bị thiếu mã. <Link to="/forgot" className="underline">Gửi lại liên kết</Link></Alert>
+      ) : (
+        <form className="space-y-4" onSubmit={(e) => run(e, async () => {
+          setUser((await api<{ user: User }>('/api/auth/reset', { body: { token, password } })).user);
+          navigate('/', { replace: true });
+        })}>
+          {error && <Alert kind="error">{error} <Link to="/forgot" className="underline">Gửi lại liên kết</Link></Alert>}
+          <Field label="Mật khẩu mới" type="password" autoComplete="new-password" required minLength={8} hint="Ít nhất 8 ký tự." value={password} onChange={(e) => setPassword(e.target.value)} />
+          <Button variant="primary" block busy={busy} type="submit">Lưu mật khẩu</Button>
+        </form>
+      )}
     </AuthLayout>
   );
 }
@@ -144,13 +153,36 @@ export function Reset() {
 export function Verify() {
   const { search } = useRoute();
   const { refresh, user } = useSession();
-  const [state, setState] = useState<'working' | 'ok' | 'error'>('working');
-  const [message, setMessage] = useState('');
+  const token = search.get('token')?.trim() ?? '';
+  const [state, setState] = useState<'working' | 'ok' | 'error'>(token ? 'working' : 'error');
+  const [message, setMessage] = useState(token ? '' : 'Liên kết xác minh không hợp lệ hoặc bị thiếu mã.');
   useEffect(() => {
-    api('/api/auth/verify', { body: { token: search.get('token') } })
-      .then(() => { setState('ok'); return refresh(); })
-      .catch((err) => { setState('error'); setMessage(err.message); });
-  }, [search, refresh]);
+    if (!token) {
+      setState('error');
+      setMessage('Liên kết xác minh không hợp lệ hoặc bị thiếu mã.');
+      return;
+    }
+    let active = true;
+    setState('working');
+    setMessage('');
+    let req = verifyRequests.get(token);
+    if (!req) {
+      req = api('/api/auth/verify', { body: { token } });
+      verifyRequests.set(token, req);
+    }
+    req
+      .then(async () => {
+        if (!active) return;
+        setState('ok');
+        await refresh();
+      })
+      .catch((err) => {
+        if (!active) return;
+        setState('error');
+        setMessage((err as Error).message);
+      });
+    return () => { active = false; };
+  }, [token, refresh]);
   return (
     <AuthLayout title="Xác minh email">
       {state === 'working' && <Alert>Đang xác minh…</Alert>}
@@ -174,7 +206,8 @@ export function Consent() {
     <AuthLayout title="Một bước nữa" subtitle="Trước khi dùng JobRadar, vui lòng đọc và đồng ý với điều khoản của chúng tôi.">
       <form className="space-y-5" onSubmit={(e) => run(e, async () => {
         setUser((await api<{ user: User }>('/api/auth/consent', { body: { accept: true } })).user);
-        navigate('/', { replace: true });
+        const p = await api<{ profile: { skills?: unknown[] } }>('/api/profile').catch(() => null);
+        navigate(p && !(p.profile?.skills?.length) ? '/onboarding' : '/', { replace: true });
       })}>
         {error && <Alert kind="error">{error}</Alert>}
         <ul className="space-y-2 rounded-xl border border-line bg-bg p-4 text-sm text-muted">

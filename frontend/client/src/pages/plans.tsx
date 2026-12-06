@@ -66,7 +66,29 @@ export function PricingPage() {
   );
 }
 
-type Checkout = { mode: string; priceVnd: number; days: number; transferNote: string; bank: { name: string; account: string; holder: string } };
+type Checkout = { mode: string; priceVnd: number; days: number; transferNote: string; bank: { name: string; account: string; holder: string }; qrUrl: string | null };
+
+function CopyChip({ text }: { text: string }) {
+  const [state, setState] = useState<'idle' | 'ok' | 'fail'>('idle');
+  if (!text) return null;
+  return (
+    <button
+      type="button"
+      onClick={async () => {
+        try {
+          await navigator.clipboard.writeText(text);
+          setState('ok');
+        } catch {
+          setState('fail');
+        }
+        setTimeout(() => setState('idle'), 1800);
+      }}
+      className="ml-2 rounded border border-line bg-bg px-2 py-0.5 text-xs font-medium text-muted hover:border-brand hover:text-brand"
+    >
+      {state === 'ok' ? '✓ Đã copy' : state === 'fail' ? 'Copy lỗi' : 'Copy'}
+    </button>
+  );
+}
 
 export function CheckoutPage() {
   const { setUser } = useSession();
@@ -89,17 +111,32 @@ export function CheckoutPage() {
                 <span className="text-muted">Pro · {info.days} ngày</span>
                 <span className="text-2xl font-bold">{vnd(info.priceVnd)}</span>
               </div>
-              <div className="grid place-items-center rounded-xl border border-dashed border-line bg-bg py-8">
-                <div aria-hidden="true" className="grid size-40 grid-cols-8 gap-0.5 rounded-lg bg-white p-2">
-                  {Array.from({ length: 64 }, (_, i) => <span key={i} className={(i * 7 + (i >> 3) * 3) % 5 < 2 ? 'bg-black' : ''} />)}
+              {mock ? (
+                <div className="grid place-items-center rounded-xl border border-dashed border-line bg-bg py-8">
+                  <div aria-hidden="true" className="grid size-40 grid-cols-8 gap-0.5 rounded-lg bg-white p-2">
+                    {Array.from({ length: 64 }, (_, i) => <span key={i} className={(i * 7 + (i >> 3) * 3) % 5 < 2 ? 'bg-black' : ''} />)}
+                  </div>
+                  <div className="mt-3 text-sm text-muted">Mã VietQR mẫu (không quét được)</div>
                 </div>
-                <div className="mt-3 text-sm text-muted">{mock ? 'Mã VietQR mẫu' : 'Quét mã bằng ứng dụng ngân hàng'}</div>
-              </div>
-              <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
-                <dt className="text-muted">Ngân hàng</dt><dd className="font-medium">{info.bank.name}</dd>
-                <dt className="text-muted">Số tài khoản</dt><dd className="font-mono font-medium">{info.bank.account}</dd>
-                <dt className="text-muted">Chủ tài khoản</dt><dd className="font-medium">{info.bank.holder}</dd>
-                <dt className="text-muted">Nội dung</dt><dd className="font-mono font-semibold text-brand">{info.transferNote}</dd>
+              ) : info.qrUrl && (
+                <div className="grid place-items-center rounded-xl border border-dashed border-line bg-bg py-6">
+                  <img src={info.qrUrl} alt="Mã VietQR chuyển khoản" className="h-56 w-56 rounded-lg bg-white object-contain p-2" />
+                  <div className="mt-3 text-sm text-muted">Quét mã bằng ứng dụng ngân hàng</div>
+                </div>
+              )}
+              <dl className="grid grid-cols-[auto_1fr] items-center gap-x-4 gap-y-2 text-sm">
+                <dt className="text-muted">Ngân hàng</dt><dd className="font-medium">{info.bank.name || '—'}</dd>
+                <dt className="text-muted">Số tài khoản</dt>
+                <dd className="flex items-center font-mono font-medium">
+                  <span>{info.bank.account || '—'}</span>
+                  <CopyChip text={info.bank.account.replace(/\s+/g, '')} />
+                </dd>
+                <dt className="text-muted">Chủ tài khoản</dt><dd className="font-medium">{info.bank.holder || '—'}</dd>
+                <dt className="text-muted">Nội dung</dt>
+                <dd className="flex items-center font-mono font-semibold text-brand">
+                  <span>{info.transferNote}</span>
+                  <CopyChip text={info.transferNote} />
+                </dd>
               </dl>
               {mock ? (
                 <Button variant="primary" block busy={busy} onClick={async () => {
@@ -128,7 +165,7 @@ export function CheckoutPage() {
 type TgSettings = { quietEnabled: boolean; quietStart: string; quietEnd: string; timezone: string; minScore: number };
 
 export function TelegramPage() {
-  const { user, config } = useSession();
+  const { user, config, refresh } = useSession();
   const [data, setData] = useState<{ linked: boolean; linkedAt: string | null; settings: TgSettings; botReady: boolean } | null>(null);
   const [link, setLink] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
@@ -163,8 +200,8 @@ export function TelegramPage() {
               <Alert kind="success">Đã liên kết từ {date(data.linkedAt)}.</Alert>
               <Toggle checked={s!.quietEnabled} onChange={(v) => set({ quietEnabled: v })} label="Không gửi tin trong giờ nghỉ" hint="Job tìm được trong giờ nghỉ được gửi thành một danh sách khi hết giờ nghỉ." />
               <div className="flex flex-wrap items-center gap-3 text-sm">
-                <label>Từ <input type="time" value={s!.quietStart} disabled={!s!.quietEnabled} onChange={(e) => set({ quietStart: e.target.value })} className="rounded-lg border border-line bg-surface px-2 py-1.5" /></label>
-                <label>đến <input type="time" value={s!.quietEnd} disabled={!s!.quietEnabled} onChange={(e) => set({ quietEnd: e.target.value })} className="rounded-lg border border-line bg-surface px-2 py-1.5" /></label>
+                <label className={s!.quietEnabled ? '' : 'opacity-50'}>Từ <input type="time" value={s!.quietStart} disabled={!s!.quietEnabled} onChange={(e) => set({ quietStart: e.target.value })} className="rounded-lg border border-line bg-surface px-2 py-1.5 disabled:opacity-60" /></label>
+                <label className={s!.quietEnabled ? '' : 'opacity-50'}>đến <input type="time" value={s!.quietEnd} disabled={!s!.quietEnabled} onChange={(e) => set({ quietEnd: e.target.value })} className="rounded-lg border border-line bg-surface px-2 py-1.5 disabled:opacity-60" /></label>
               </div>
               <div>
                 <div className="mb-2 text-sm font-medium">Báo những job</div>
@@ -183,7 +220,21 @@ export function TelegramPage() {
                     setBusy(false);
                   }
                 }}>Lưu</Button>
-                <Button variant="danger" onClick={async () => { await api('/api/me/telegram/unlink', { body: {} }); setLink(null); load(); }}>Huỷ liên kết</Button>
+                <Button variant="danger" busy={busy} onClick={async () => {
+                  if (!confirm('Huỷ liên kết Telegram? Bot sẽ dừng gửi thông báo job mới.')) return;
+                  setBusy(true);
+                  setMsg(null);
+                  try {
+                    await api('/api/me/telegram/unlink', { body: {} });
+                    setLink(null);
+                    await Promise.all([load(), refresh()]);
+                    setMsg({ kind: 'success', text: 'Đã huỷ liên kết Telegram.' });
+                  } catch (e) {
+                    setMsg({ kind: 'error', text: (e as Error).message });
+                  } finally {
+                    setBusy(false);
+                  }
+                }}>Huỷ liên kết</Button>
               </div>
             </div>
           ) : (

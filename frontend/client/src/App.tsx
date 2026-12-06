@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
-import { Spinner } from '@jobradar/shared';
-import { navigate, useRoute } from './router';
+import { ErrorBoundary, Spinner } from '@jobradar/shared';
+import { navigate, safeNext, useRoute } from './router';
 import { SessionProvider, useSession } from './session';
 import { Consent, Forgot, Login, Reset, Signup, Verify } from './pages/auth';
 import { FeedPage } from './pages/feed';
@@ -20,12 +20,15 @@ function Redirect({ to }: { to: string }) {
 }
 
 function Routes() {
-  const { path } = useRoute();
+  const { path, search } = useRoute();
   const { user, loading } = useSession();
   if (PUBLIC[path]) { const Page = PUBLIC[path]; return <Page />; }
   if (loading) return <div className="grid min-h-screen place-items-center text-brand"><Spinner /></div>;
-  if (GUEST_ONLY[path]) { const Page = GUEST_ONLY[path]; return user ? <Redirect to="/" /> : <Page />; }
-  if (!user) return <Redirect to="/login" />;
+  if (GUEST_ONLY[path]) { const Page = GUEST_ONLY[path]; return user ? <Redirect to={safeNext(search.get('next'))} /> : <Page />; }
+  if (!user) {
+    const dest = path !== '/' ? `/login?next=${encodeURIComponent(path + window.location.search)}` : '/login';
+    return <Redirect to={dest} />;
+  }
   if (user.needsConsent) return <Consent />;
   const job = path.match(/^\/jobs\/([a-z0-9]{12})$/);
   if (job) return <JobDetailPage postId={job[1]} />;
@@ -37,8 +40,10 @@ function Routes() {
 
 export default function App() {
   return (
-    <SessionProvider>
-      <Routes />
-    </SessionProvider>
+    <ErrorBoundary>
+      <SessionProvider>
+        <Routes />
+      </SessionProvider>
+    </ErrorBoundary>
   );
 }

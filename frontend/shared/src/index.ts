@@ -1,4 +1,4 @@
-export { Alert, Button, Card, Field, GoogleIcon, Logo, ServerStatus, Spinner } from './ui';
+export { Alert, Button, Card, ErrorBoundary, Field, GoogleIcon, Logo, ServerStatus, Spinner } from './ui';
 export { Pills, TagInput, TextArea, Toggle } from './form';
-export { api, ApiError, daysLeft, serverHealthy } from './api';
+export { api, ApiError, daysLeft, serverHealthy, setUnauthorizedHandler } from './api';
 export type { PublicConfig, User } from './api';

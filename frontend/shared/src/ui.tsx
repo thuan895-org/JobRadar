@@ -1,4 +1,4 @@
-import { useId, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from 'react';
+import { Component, useId, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from 'react';
 
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'ghost' | 'danger'; busy?: boolean; block?: boolean };
 
@@ -73,6 +73,27 @@ export function GoogleIcon() {
       <path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z" />
     </svg>
   );
+}
+
+/** Catches unexpected render errors so the app never turns into a blank white screen. */
+export class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
+  state: { error: Error | null } = { error: null };
+  static getDerivedStateFromError(error: Error) {
+    return { error };
+  }
+  render() {
+    if (!this.state.error) return this.props.children;
+    return (
+      <div className="grid min-h-screen place-items-center px-4">
+        <Card className="w-full max-w-md space-y-4 text-center">
+          <Logo />
+          <h1 className="text-lg font-semibold">Đã có sự cố hiển thị</h1>
+          <p className="text-sm text-muted">Trang gặp lỗi bất ngờ. Hãy tải lại để tiếp tục.</p>
+          <Button variant="primary" onClick={() => window.location.reload()}>Tải lại trang</Button>
+        </Card>
+      </div>
+    );
+  }
 }
 
 /** Green when the server answers /healthz, orange when it does not. */

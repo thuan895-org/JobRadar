@@ -1,6 +1,6 @@
 // Who is logged in, and the server's public settings, for every page.
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
-import { api, ApiError, type PublicConfig, type User } from '@jobradar/shared';
+import { api, ApiError, setUnauthorizedHandler, type PublicConfig, type User } from '@jobradar/shared';
 
 type Session = {
   user: User | null;
@@ -24,6 +24,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) setUser(null);
     }
+  }, []);
+
+  useEffect(() => {
+    setUnauthorizedHandler(() => setUser(null));
+    return () => setUnauthorizedHandler(null);
   }, []);
 
   useEffect(() => {

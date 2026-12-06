@@ -51,16 +51,26 @@ function ago(iso: string) {
 
 // ---- "10 điểm chính": only for cards on screen, at most 10 per request ----
 
-function useHighlights(enabled: boolean, jobs: Job[]) {
+function useHighlights(enabled: boolean, jobs: Job[], resetKey: string) {
   const [points, setPoints] = useState<Record<string, string[] | 'loading' | 'error' | 'limited'>>({});
   const visible = useRef(new Set<string>());
   const asked = useRef(new Set<string>());
+  const busy = useRef(false);
   const timer = useRef<number>(0);
-  const known = useMemo(() => new Map(jobs.map((j) => [j.id, j.highlights])), [jobs]);
+  const knownRef = useRef(new Map<string, string[] | null>());
+  knownRef.current = new Map(jobs.map((j) => [j.id, j.highlights]));
+
+  useEffect(() => {
+    visible.current.clear();
+    clearTimeout(timer.current);
+  }, [resetKey]);
 
   const flush = useCallback(async () => {
-    const ids = [...visible.current].filter((id) => !known.get(id) && !asked.current.has(id)).slice(0, 10);
+    if (busy.current) return;
+    const known = knownRef.current;
+    const ids = [...visible.current].filter((id) => known.has(id) && !known.get(id) && !asked.current.has(id)).slice(0, 10);
     if (!ids.length) return;
+    busy.current = true;
     ids.forEach((id) => asked.current.add(id));
     setPoints((p) => ({ ...p, ...Object.fromEntries(ids.map((id) => [id, 'loading' as const])) }));
     try {
@@ -68,27 +78,36 @@ function useHighlights(enabled: boolean, jobs: Job[]) {
       setPoints((p) => ({ ...p, ...Object.fromEntries(ids.map((id) => [id, r.highlights[id] ?? (r.limited ? ('limited' as const) : ('error' as const))])) }));
     } catch {
       setPoints((p) => ({ ...p, ...Object.fromEntries(ids.map((id) => [id, 'error' as const])) }));
+    } finally {
+      busy.current = false;
     }
-    if ([...visible.current].some((id) => !known.get(id) && !asked.current.has(id))) flush();
-  }, [known]);
+    const latest = knownRef.current;
+    if ([...visible.current].some((id) => latest.has(id) && !latest.get(id) && !asked.current.has(id))) {
+      void flush();
+    }
+  }, []);
 
   const observer = useMemo(() => {
     if (!enabled || typeof IntersectionObserver === 'undefined') return null;
     return new IntersectionObserver((entries) => {
       for (const e of entries) {
-        const id = (e.target as HTMLElement).dataset.jobId!;
+        const id = (e.target as HTMLElement).dataset.jobId;
+        if (!id) continue;
         if (e.isIntersecting) visible.current.add(id);
         else visible.current.delete(id);
       }
       clearTimeout(timer.current);
-      timer.current = window.setTimeout(flush, 350); // a fast scroll past a card costs nothing
+      timer.current = window.setTimeout(() => { void flush(); }, 350); // a fast scroll past a card costs nothing
     }, { rootMargin: '80px' });
   }, [enabled, flush]);
 
-  useEffect(() => () => observer?.disconnect(), [observer]);
+  useEffect(() => () => {
+    clearTimeout(timer.current);
+    observer?.disconnect();
+  }, [observer]);
 
   const watch = useCallback((el: HTMLElement | null) => { if (el && observer) observer.observe(el); }, [observer]);
-  const retry = (id: string) => { asked.current.delete(id); visible.current.add(id); flush(); };
+  const retry = useCallback((id: string) => { asked.current.delete(id); visible.current.add(id); void flush(); }, [flush]);
   const get = (job: Job) => job.highlights ?? points[job.id];
   return { watch, get, retry };
 }
@@ -121,6 +140,7 @@ function JobCard({ job, ai, pro, highlights, onRetry, watch, onStatus, onKit, on
 }) {
   const [open, setOpen] = useState(false);
   const [scoring, setScoring] = useState(false);
+  const [scoreError, setScoreError] = useState('');
   const meta = [job.source, job.company, job.kind, job.bidCount != null ? `${job.bidCount} người đã bid` : '', ago(job.postedAt)].filter(Boolean);
   return (
     <article ref={watch} data-job-id={job.id} className={`rounded-2xl border border-line bg-surface p-4 sm:p-5 ${job.regionOk ? '' : 'opacity-75'}`}>
@@ -132,7 +152,7 @@ function JobCard({ job, ai, pro, highlights, onRetry, watch, onStatus, onKit, on
             : <a href={job.url} target="_blank" rel="noopener noreferrer" className="text-[17px] leading-snug font-semibold hover:text-brand">{job.title}</a>}
           <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-sm text-muted">
             {job.budgetText && <span className="font-semibold text-good">{job.budgetText}</span>}
-            {meta.map((m) => <span key={m}>{m}</span>)}
+            {meta.map((m, idx) => <span key={`${idx}:${m}`}>{m}</span>)}
             {job.location && <span className={job.regionOk ? '' : 'text-warn'}>{job.regionOk ? '📍' : '⛔'} {job.location}</span>}
           </div>
           {(job.matched.length > 0 || job.vietnameseClient || job.flag || (job.ai && job.ai.scam !== 'low')) && (
@@ -166,8 +186,10 @@ function JobCard({ job, ai, pro, highlights, onRetry, watch, onStatus, onKit, on
             <div className="mt-2 text-sm text-muted">Bạn đã dùng hết 20 lượt tóm tắt miễn phí hôm nay. <Link to="/pricing" className="font-semibold text-brand hover:underline">Nâng cấp Pro</Link> để tóm tắt không giới hạn.</div>
           ) : highlights === 'error' ? (
             <div className="mt-2 text-sm text-muted">Chưa tóm tắt được. <button onClick={onRetry} className="font-semibold text-brand hover:underline">Thử lại</button></div>
-          ) : (
+          ) : highlights === 'loading' ? (
             <div className="mt-2 flex items-center gap-2 text-sm text-muted"><Spinner /> Đang tóm tắt…</div>
+          ) : (
+            <div className="mt-2 text-sm text-muted">Sẽ tự tóm tắt khi bạn cuộn tới…</div>
           )}
         </div>
       )}
@@ -179,12 +201,18 @@ function JobCard({ job, ai, pro, highlights, onRetry, watch, onStatus, onKit, on
         </div>
       )}
 
+      {scoreError && <div className="mt-3"><Alert kind="error">{scoreError}</Alert></div>}
+
       <div className="mt-4 flex flex-wrap gap-2">
         {ai && pro && <Button variant="primary" onClick={onKit}>{job.hasKit ? '📄 Xem bộ apply' : '✍️ Chuẩn bị apply'}</Button>}
-        {ai && pro && !job.ai && <Button busy={scoring} onClick={async () => { setScoring(true); await onAiScore(); setScoring(false); }}>🤖 AI chấm</Button>}
+        {ai && pro && !job.ai && <Button busy={scoring} onClick={async () => {
+          setScoring(true);
+          setScoreError('');
+          try { await onAiScore(); } catch (err) { setScoreError((err as Error).message); } finally { setScoring(false); }
+        }}>🤖 AI chấm</Button>}
         {ai && !pro && <Button onClick={() => navigate('/pricing')} title="Có trong gói Pro">✍️ Chuẩn bị apply <span className="rounded bg-brand-soft px-1.5 text-[10px] font-bold text-brand">PRO</span></Button>}
         {job.status === 'saved' ? <Button onClick={() => onStatus('new')}>Bỏ lưu</Button> : <Button onClick={() => onStatus('saved')}>⭐ Lưu</Button>}
-        {job.status !== 'applied' && <Button onClick={() => onStatus('applied')}>✅ Đã nộp</Button>}
+        {job.status === 'applied' ? <Button onClick={() => onStatus('new')}>Về Mới</Button> : <Button onClick={() => onStatus('applied')}>✅ Đã nộp</Button>}
         {job.status === 'hidden' ? <Button onClick={() => onStatus('new')}>Hiện lại</Button> : <Button onClick={() => onStatus('hidden')}>🙈 Ẩn</Button>}
         <span className="ml-auto flex items-center gap-4 self-center">
           <button onClick={onReport} className="text-sm text-muted hover:text-warn" title="Báo cáo job lừa đảo, hết hạn, sai thông tin, hoặc nhờ kiểm tra">⚑ Báo cáo</button>
@@ -206,32 +234,44 @@ export function FeedPage() {
   const [source, setSource] = useState('');
   const [q, setQ] = useState('');
   const [query, setQuery] = useState('');
-  const [regionOnly, setRegionOnly] = useState<boolean | null>(null);
+  const [regionChoice, setRegionChoice] = useState<boolean | null>(null);
   const [feed, setFeed] = useState<Feed | null>(null);
   const [error, setError] = useState('');
   const [shown, setShown] = useState(PAGE);
   const [kitJob, setKitJob] = useState<Job | null>(null);
   const [reportJob, setReportJob] = useState<Job | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+  const seqRef = useRef(0);
   const ads = useAds();
 
   useEffect(() => { const t = setTimeout(() => setQuery(q.trim()), 300); return () => clearTimeout(t); }, [q]);
 
   const load = useCallback(async () => {
+    abortRef.current?.abort();
+    const ac = new AbortController();
+    abortRef.current = ac;
+    const seq = ++seqRef.current;
     const p = new URLSearchParams({ tab, sort, source, q: query });
-    if (regionOnly !== null) p.set('regionOnly', regionOnly ? '1' : '0');
+    if (regionChoice !== null) p.set('regionOnly', regionChoice ? '1' : '0');
     try {
-      const data = await api<Feed>(`/api/feed?${p}`);
+      const data = await api<Feed>(`/api/feed?${p}`, { signal: ac.signal });
+      if (seq !== seqRef.current) return;
       setFeed(data);
-      if (regionOnly === null) setRegionOnly(data.regionOnly);
       setError('');
     } catch (err) {
+      if (ac.signal.aborted || seq !== seqRef.current) return;
       setError((err as Error).message);
     }
-  }, [tab, sort, source, query, regionOnly]);
+  }, [tab, sort, source, query, regionChoice]);
 
-  useEffect(() => { setShown(PAGE); load(); }, [load]);
+  useEffect(() => {
+    setShown(PAGE);
+    void load();
+    return () => { abortRef.current?.abort(); };
+  }, [load]);
 
-  const { watch, get, retry } = useHighlights(Boolean(feed?.ai), feed?.jobs ?? []);
+  const resetKey = `${tab}:${sort}:${source}:${query}:${String(regionChoice)}`;
+  const { watch, get, retry } = useHighlights(Boolean(feed?.ai), feed?.jobs ?? [], resetKey);
 
   const patch = (id: string, change: Partial<Job>) => setFeed((f) => f && { ...f, jobs: f.jobs.map((j) => (j.id === id ? { ...j, ...change } : j)) });
 
@@ -246,12 +286,8 @@ export function FeedPage() {
   };
 
   const aiScore = async (job: Job) => {
-    try {
-      const r = await api<{ ai: Job['ai'] }>(`/api/feed/${encodeURIComponent(job.id)}/ai-score`, { body: {} });
-      patch(job.id, { ai: r.ai });
-    } catch (err) {
-      setError((err as Error).message);
-    }
+    const r = await api<{ ai: Job['ai'] }>(`/api/feed/${encodeURIComponent(job.id)}/ai-score`, { body: {} });
+    patch(job.id, { ai: r.ai });
   };
 
   const firstName = (user?.name || '').trim().split(/\s+/).pop();
@@ -278,7 +314,7 @@ export function FeedPage() {
           </Card>
         )}
 
-        <div className="sticky top-[61px] z-[5] -mx-4 space-y-3 border-b border-line bg-bg/95 px-4 pt-1 pb-3 backdrop-blur">
+        <div className="sm:sticky sm:top-[61px] z-[5] -mx-4 space-y-3 border-b border-line bg-bg/95 px-4 pt-1 pb-3 backdrop-blur">
           <div role="tablist" className="flex gap-1 overflow-x-auto">
             {TABS.map((t) => (
               <button key={t.id} role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)}
@@ -298,7 +334,7 @@ export function FeedPage() {
               {feed?.sources.map((s) => <option key={s} value={s}>{s}</option>)}
             </select>
             <div className="w-full sm:w-auto sm:pl-2">
-              <Toggle checked={regionOnly ?? true} onChange={setRegionOnly} label="Chỉ nhận người ở VN" />
+              <Toggle checked={regionChoice ?? feed?.regionOnly ?? true} onChange={setRegionChoice} label="Chỉ nhận người ở VN" />
             </div>
           </div>
         </div>
@@ -327,7 +363,7 @@ export function FeedPage() {
           <p className="text-center text-sm text-muted">Đang hiện {jobs.length} job phù hợp nhất trong {feed.total}. Dùng ô tìm kiếm để thu hẹp.</p>
         )}
         <p className="pt-4 text-center text-xs text-muted">
-          Dữ liệu từ Freelancer.com, Remotive, Remote OK, Himalayas, Jobicy và We Work Remotely. Mỗi job dẫn về trang gốc để bạn tự nộp đơn.
+          Dữ liệu từ Freelancer.com, Remotive, Remote OK, Himalayas, Jobicy, We Work Remotely và tin tuyển dụng trực tiếp trên JobRadar.
         </p>
       </div>
       {ads.askConsent && <AdsConsent decide={ads.decide} />}

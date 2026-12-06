@@ -35,13 +35,28 @@ export type PublicConfig = {
 export const daysLeft = (iso: string | null) => (iso ? Math.max(0, Math.ceil((Date.parse(iso) - Date.now()) / 864e5)) : 0);
 
 export class ApiError extends Error {
-  constructor(public status: number, message: string) {
+  constructor(public status: number, message: string, public code?: string) {
     super(message);
   }
 }
 
+const ERROR_TEXT: Record<string, string> = {
+  pro_required: 'Tính năng này dành cho gói Pro. Hãy nâng cấp trong mục Gói dịch vụ.',
+  consent_required: 'Vui lòng đồng ý Điều khoản sử dụng để tiếp tục.',
+  'login required': 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',
+};
+
+let onUnauthorized: (() => void) | null = null;
+export function setUnauthorizedHandler(fn: (() => void) | null) {
+  onUnauthorized = fn;
+}
+
 /** JSON in, JSON out. Throws ApiError with the server's (Vietnamese) message. */
-export async function api<T>(path: string, options: { method?: string; body?: unknown; timeoutMs?: number } = {}): Promise<T> {
+export async function api<T>(path: string, options: { method?: string; body?: unknown; timeoutMs?: number; signal?: AbortSignal } = {}): Promise<T> {
+  const timeout = AbortSignal.timeout(options.timeoutMs ?? 90000);
+  const signal = options.signal
+    ? (typeof AbortSignal.any === 'function' ? AbortSignal.any([options.signal, timeout]) : options.signal)
+    : timeout;
   let res: Response;
   try {
     res = await fetch(path, {
@@ -49,14 +64,19 @@ export async function api<T>(path: string, options: { method?: string; body?: un
       headers: options.body === undefined ? {} : { 'Content-Type': 'application/json' },
       body: options.body === undefined ? undefined : JSON.stringify(options.body),
       credentials: 'same-origin',
-      signal: AbortSignal.timeout(options.timeoutMs ?? 90000),
+      signal,
     });
   } catch (err) {
-    if ((err as Error).name === 'TimeoutError') throw new ApiError(0, 'Server phản hồi quá chậm. Thử lại sau ít phút (máy chủ có thể đang khởi động).');
+    if (options.signal?.aborted) throw err;
+    if ((err as Error).name === 'TimeoutError' || timeout.aborted) throw new ApiError(0, 'Server phản hồi quá chậm. Thử lại sau ít phút (máy chủ có thể đang khởi động).');
     throw new ApiError(0, 'Không kết nối được server. Kiểm tra mạng rồi thử lại.');
   }
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new ApiError(res.status, data.error ?? `Lỗi ${res.status}`);
+  if (!res.ok) {
+    if (res.status === 401 && !path.startsWith('/api/auth/')) onUnauthorized?.();
+    const raw = typeof data.error === 'string' ? data.error : '';
+    throw new ApiError(res.status, ERROR_TEXT[raw] ?? (raw || `Lỗi ${res.status}`), raw || undefined);
+  }
   return data as T;
 }
 

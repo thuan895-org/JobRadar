@@ -65,16 +65,25 @@ export function Reports() {
                   <a href={r.url} target="_blank" rel="noopener noreferrer" className="mt-1 block font-medium text-brand hover:underline">{r.title} ↗</a>
                   <div className="text-xs text-muted">{r.source}{r.company ? ` · ${r.company}` : ''} · {r.reporter ?? 'tài khoản đã xoá'} · {fmt(r.created_at)}</div>
                   {r.note && <p className="mt-2 rounded-lg bg-bg px-3 py-2 text-sm whitespace-pre-wrap">{r.note}</p>}
-                  {r.flag && <div className="mt-2 text-xs font-semibold">{r.flag === 'scam' ? '⛔ Job đang bị đánh dấu lừa đảo' : '✓ Job đã xác minh'}</div>}
+                  {r.flag && (
+                    <div className="mt-2 text-xs font-semibold">
+                      {r.flag === 'scam' ? '⛔ Job đang bị đánh dấu lừa đảo' : r.flag === 'verified' ? '✓ Job đã xác minh' : r.flag === 'closed' ? '🔒 Job đã đóng' : r.flag}
+                    </div>
+                  )}
                   {r.resolution && <div className="mt-1 text-xs text-muted">{r.resolution}</div>}
                 </div>
-                {r.status === 'open' && (
-                  <div className="flex flex-wrap gap-2">
-                    <Button variant="danger" busy={busy === r.id + 'scam'} onClick={() => act(r, 'scam')}>Lừa đảo</Button>
-                    <Button busy={busy === r.id + 'verified'} onClick={() => act(r, 'verified')}>Đã xác minh</Button>
-                    <Button busy={busy === r.id + 'dismiss'} onClick={() => act(r, 'dismiss')}>Bỏ qua</Button>
-                  </div>
-                )}
+                <div className="flex flex-wrap gap-2">
+                  {r.status === 'open' && (
+                    <>
+                      <Button variant="danger" busy={busy === r.id + 'scam'} onClick={() => act(r, 'scam')}>Lừa đảo</Button>
+                      <Button busy={busy === r.id + 'verified'} onClick={() => act(r, 'verified')}>Đã xác minh</Button>
+                      <Button busy={busy === r.id + 'dismiss'} onClick={() => act(r, 'dismiss')}>Bỏ qua</Button>
+                    </>
+                  )}
+                  {(r.flag === 'scam' || r.flag === 'verified') && (
+                    <Button busy={busy === r.id + 'unflag'} onClick={() => act(r, 'unflag')}>Gỡ cờ</Button>
+                  )}
+                </div>
               </div>
             </Card>
           ))}
