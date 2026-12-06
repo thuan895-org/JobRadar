@@ -15,6 +15,7 @@ import { serveApp } from './static.js';
 import { linkChat } from './telegram-users.js';
 import { handlePublicPages } from './public-pages.js';
 import { handleRecruitRoutes } from './recruit.js';
+import { storageConfigured } from './storage.js';
 import { clientIp, readRaw, decodeParam, checkSameOrigin } from './http.js';
 
 loadEnv();
@@ -303,6 +304,7 @@ server.listen(PORT, HOST, () => {
   const status = (keys) => (missing(keys).length ? `off (empty or missing: ${missing(keys).join(', ')})` : 'on');
   console.log(`Google sign-in: ${status(['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET'])}`);
   console.log(`Account emails: ${status(['RESEND_API_KEY', 'EMAIL_FROM'])}`);
+  console.log(`CV storage: ${storageConfigured() ? 'Cloudflare R2 / S3' : 'Postgres (set R2_* to offload PDFs)'}`);
   console.log(`Admins: ${process.env.ADMIN_EMAILS?.trim() ? 'set' : 'none (set ADMIN_EMAILS)'}`);
 });
 

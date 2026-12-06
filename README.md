@@ -61,7 +61,7 @@ Mỗi tài khoản có **hồ sơ riêng** (kỹ năng chọn từ danh mục ho
 - Blog: viết trong `/admin/` → Blog (Markdown, có xem trước, nháp/đăng, đường dẫn tự tạo từ tiêu đề). Bài đăng ở `/blog/<đường-dẫn>`, có trong `/sitemap.xml`. `robots.txt` chặn `/app/`, `/admin/`, `/api/`. Nội dung bài luôn được escape: không chèn được HTML hay script.
 - Quảng cáo: ô trên landing, blog, trong bài, và trong danh sách job của gói Free (cứ 8 job một ô). Gói Pro không có quảng cáo. Chưa đặt `ADSENSE_CLIENT` thì các ô hiện giới thiệu của JobRadar (gói Pro, channel). Có `ADSENSE_CLIENT` thì người xem thấy banner hỏi ý; script của Google **chỉ tải sau khi họ bấm Đồng ý**. `/ads.txt` được tạo tự động. Chính sách quyền riêng tư đã có mục quảng cáo, nên mọi người dùng được hỏi đồng ý lại điều khoản một lần.
 
-**Tạo hồ sơ (onboarding):** sau khi đăng ký, người dùng chọn một trong hai cách: trả lời bảng hỏi (lĩnh vực và mức độ, số năm kinh nghiệm, tiếng Anh, hình thức làm việc, mức giá, từ khoá thêm/loại trừ, giới thiệu ngắn), hoặc tải CV dạng PDF (tối đa 2 MB). Với CV, người dùng phải tích đồng ý gửi CV cho Gemini; AI đọc CV và điền sẵn bảng hỏi để người dùng kiểm tra rồi mới lưu. Mỗi người phân tích CV tối đa 5 lần/ngày. CV được lưu trong database; người dùng tải về hoặc xoá được trong trang Hồ sơ.
+**Tạo hồ sơ (onboarding):** sau khi đăng ký, người dùng chọn một trong hai cách: trả lời bảng hỏi (lĩnh vực và mức độ, số năm kinh nghiệm, tiếng Anh, hình thức làm việc, mức giá, từ khoá thêm/loại trừ, giới thiệu ngắn), hoặc tải CV dạng PDF (tối đa 2 MB). Với CV, người dùng phải tích đồng ý gửi CV cho Gemini; AI đọc CV và điền sẵn bảng hỏi để người dùng kiểm tra rồi mới lưu. Mỗi người phân tích CV tối đa 5 lần/ngày. CV được lưu trong database (hoặc tự động chuyển sang **Cloudflare R2 / S3** nếu đặt `R2_ENDPOINT`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` để tiết kiệm dung lượng Neon); người dùng tải về hoặc xoá được trong trang Hồ sơ.
 
 Lần đầu một admin mở ứng dụng mới, dữ liệu của bản một người dùng được chuyển sang tài khoản đó: trạng thái job, điểm AI và bộ apply đã có, kỹ năng trong `server/config.json` và nội dung `profile.md`.
 
@@ -191,9 +191,13 @@ Sau mỗi lượt quét, job ở tab Mới / Đã ẩn mà không nguồn nào c
 
 ```bash
 npm test
+npm run test:frontend
 ```
 
-Chạy toàn bộ bài kiểm tra của server (tài khoản, Google, CV, danh sách job, gói Pro, Telegram, giờ nghỉ, báo cáo, blog, tuyển dụng, header bảo mật). Không cần mạng hay database thật: Postgres chạy trong bộ nhớ (PGlite), còn Gemini, Telegram, Google, Resend và các nguồn job đều là bản giả. Chạy riêng một nhóm: `npm test -- feed`. GitHub Actions (`.github/workflows/ci.yml`) build hai ứng dụng và chạy `npm test` mỗi lần push lên `main` hoặc mở pull request.
+- `npm test`: chạy toàn bộ bài kiểm tra của server (tài khoản, Google, CV, R2/S3 storage, danh sách job, gói Pro, Telegram, giờ nghỉ, báo cáo, blog, tuyển dụng, header bảo mật). Không cần mạng hay database thật: Postgres chạy trong bộ nhớ (PGlite), còn Gemini, Telegram, Google, Resend, R2 và các nguồn job đều là bản giả. Chạy riêng một nhóm: `npm test -- feed`.
+- `npm run test:frontend`: kiểm tra logic API client, đo độ tương phản WCAG 2.2 AA trên `theme.css`, kiểm tra chuẩn tiếp cận (skip link, `aria-labelledby`, không dùng hộp thoại native) và xác nhận bản build `client`/`admin`.
+
+GitHub Actions (`.github/workflows/ci.yml`) build hai ứng dụng và chạy cả `npm run test:frontend` lẫn `npm test` mỗi lần push lên `main` hoặc mở pull request.
 
 ## Cấu trúc
 

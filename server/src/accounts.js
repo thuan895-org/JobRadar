@@ -5,6 +5,7 @@
 import { randomBytes, randomUUID, scrypt as scryptCb, createHash, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { q, withTx } from './db.js';
+import { deleteObject } from './storage.js';
 
 const scrypt = promisify(scryptCb);
 
@@ -136,13 +137,16 @@ export async function exportUserData(user) {
 }
 
 export async function deleteUser(id) {
-  await withTx(async (tx) => {
+  const cvKey = await withTx(async (tx) => {
+    const { rows } = await tx('SELECT cv_storage_key FROM user_profiles WHERE user_id = $1', [id]);
     // Close any live feed jobs created by this user's employer posts so they leave feeds immediately.
     await tx(`UPDATE jobs SET flag = 'closed' WHERE id IN (SELECT job_id FROM job_posts WHERE employer_id = $1 AND job_id IS NOT NULL)`, [id]);
     // Keep aggregate AI cost metrics without retaining the deleted user's identifier.
     await tx('UPDATE ai_usage SET user_id = NULL WHERE user_id = $1', [id]);
     await tx('DELETE FROM users WHERE id = $1', [id]); // sessions, tokens, profile, user_jobs, job_posts, applications cascade
+    return rows[0]?.cv_storage_key ?? null;
   });
+  if (cvKey) await deleteObject(cvKey).catch((err) => console.error(`[storage] failed to delete CV on account removal: ${err.message}`));
 }
 
 export async function listUsers(limit = 500) {

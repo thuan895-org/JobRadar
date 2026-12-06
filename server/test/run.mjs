@@ -16,7 +16,7 @@ import { dirname, join } from 'node:path';
 const DIR = dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.TEST_PORT ?? 4391);
 const BASE = `http://127.0.0.1:${PORT}`;
-const IN_PROCESS = new Set(['scan.test.mjs', 'quiet-hours.test.mjs', 'db-rules.test.mjs', 'telegram-users.test.mjs']);
+const IN_PROCESS = new Set(['scan.test.mjs', 'quiet-hours.test.mjs', 'db-rules.test.mjs', 'telegram-users.test.mjs', 'storage.test.mjs']);
 const NODE_FLAGS = ['--disable-warning=ExperimentalWarning'];
 
 const filter = process.argv[2] ?? '';

@@ -231,6 +231,8 @@ export async function initDb() {
     );
     -- When the user agreed to send their CV to the AI (separate from the terms).
     ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS ai_consent_at TEXT;
+    -- Optional Cloudflare R2 / S3 object key when CV PDFs are offloaded from Postgres.
+    ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS cv_storage_key TEXT;
 
     CREATE TABLE IF NOT EXISTS user_tokens (
       token_hash TEXT PRIMARY KEY,

@@ -2,9 +2,11 @@
 // keyword groups), what to leave out, and the text the AI reads. Job scores
 // are computed from the profile when a user asks for their feed, so nothing
 // per-user is stored for jobs they never touched.
+import { randomUUID } from 'node:crypto';
 import { q } from './db.js';
 import { scoreJob } from './score.js';
 import { readProfile } from './ai.js';
+import { storageConfigured, putObject, getObject, deleteObject } from './storage.js';
 
 /** Skill groups users pick from in onboarding. Terms match whole words, case-insensitive. */
 export const CATALOG = [
@@ -124,11 +126,23 @@ export function scoreRow(row, scoring) {
 // ---- CV ----
 
 export async function saveCv(userId, { name, mime, data }) {
+  const prev = await q('SELECT cv_storage_key FROM user_profiles WHERE user_id = $1', [userId]);
+  const prevKey = prev.rows[0]?.cv_storage_key ?? null;
+  let storageKey = null;
+  let dbData = data;
+  if (storageConfigured()) {
+    storageKey = `cv/${userId}/${randomUUID()}.pdf`;
+    await putObject(storageKey, data, mime);
+    dbData = null;
+  }
   await q(`
-    INSERT INTO user_profiles (user_id, cv_name, cv_mime, cv_data, cv_uploaded_at, updated_at) VALUES ($1, $2, $3, $4, $5, $5)
+    INSERT INTO user_profiles (user_id, cv_name, cv_mime, cv_data, cv_storage_key, cv_uploaded_at, updated_at) VALUES ($1, $2, $3, $4, $5, $6, $6)
     ON CONFLICT (user_id) DO UPDATE SET cv_name = excluded.cv_name, cv_mime = excluded.cv_mime, cv_data = excluded.cv_data,
-      cv_text = NULL, cv_uploaded_at = excluded.cv_uploaded_at
-  `, [userId, name, mime, data, now()]);
+      cv_storage_key = excluded.cv_storage_key, cv_text = NULL, cv_uploaded_at = excluded.cv_uploaded_at
+  `, [userId, name, mime, dbData, storageKey, now()]);
+  if (prevKey && prevKey !== storageKey) {
+    await deleteObject(prevKey).catch((err) => console.error(`[storage] failed to delete replaced CV: ${err.message}`));
+  }
 }
 
 export async function saveCvAnalysis(userId, cvText) {
@@ -136,13 +150,23 @@ export async function saveCvAnalysis(userId, cvText) {
 }
 
 export async function getCv(userId) {
-  const { rows } = await q('SELECT cv_name, cv_mime, cv_data FROM user_profiles WHERE user_id = $1 AND cv_data IS NOT NULL', [userId]);
-  return rows[0] ?? null;
+  const { rows } = await q('SELECT cv_name, cv_mime, cv_data, cv_storage_key FROM user_profiles WHERE user_id = $1 AND (cv_data IS NOT NULL OR cv_storage_key IS NOT NULL)', [userId]);
+  const row = rows[0];
+  if (!row) return null;
+  if (row.cv_storage_key) {
+    const bytes = await getObject(row.cv_storage_key);
+    if (!bytes) return null;
+    return { cv_name: row.cv_name, cv_mime: row.cv_mime, cv_data: bytes };
+  }
+  return { cv_name: row.cv_name, cv_mime: row.cv_mime, cv_data: row.cv_data };
 }
 
 /** Forgets the CV file and the text read from it. */
 export async function clearCv(userId) {
-  await q('UPDATE user_profiles SET cv_name = NULL, cv_mime = NULL, cv_data = NULL, cv_text = NULL, cv_uploaded_at = NULL WHERE user_id = $1', [userId]);
+  const { rows } = await q('SELECT cv_storage_key FROM user_profiles WHERE user_id = $1', [userId]);
+  const key = rows[0]?.cv_storage_key ?? null;
+  await q('UPDATE user_profiles SET cv_name = NULL, cv_mime = NULL, cv_data = NULL, cv_storage_key = NULL, cv_text = NULL, cv_uploaded_at = NULL WHERE user_id = $1', [userId]);
+  if (key) await deleteObject(key).catch((err) => console.error(`[storage] failed to delete CV: ${err.message}`));
 }
 
 /** Keeps only catalogue skills with a known level from what the AI suggested. */

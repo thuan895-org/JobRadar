@@ -21,5 +21,7 @@ jobs:
       - run: npm ci
       - name: Type-check and build the user app and the admin app
         run: npm run build
+      - name: Frontend tests (API, WCAG AA contrast, accessibility guards)
+        run: npm run test:frontend
       - name: Server tests
         run: npm test

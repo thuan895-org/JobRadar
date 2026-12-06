@@ -21,6 +21,7 @@
     "fetch": "npm --workspace @jobradar/server run fetch",
     "migrate": "npm --workspace @jobradar/server run migrate",
     "telegram:chatid": "npm --workspace @jobradar/server run telegram:chatid",
-    "test": "npm --workspace @jobradar/server test --"
+    "test": "npm --workspace @jobradar/server test --",
+    "test:frontend": "node --disable-warning=ExperimentalWarning --test frontend/test/frontend.test.mjs"
   }
 }
