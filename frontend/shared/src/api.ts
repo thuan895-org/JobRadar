@@ -1,4 +1,4 @@
-/** Talking to the JobRadar server from either app. Cookies carry the login. */
+/** Talking to the NewJobDay server from either app. Cookies carry the login. */
 
 export type User = {
   id: string;

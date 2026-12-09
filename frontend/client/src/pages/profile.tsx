@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type DragEvent } from 'react';
-import { Alert, Button, Card, ConfirmDialog, Field, Pills, Spinner, TagInput, TextArea, Toggle, api, apiCredentials, apiUrl, ApiError } from '@jobradar/shared';
+import { Alert, Button, Card, ConfirmDialog, Field, Pills, Spinner, TagInput, TextArea, Toggle, api, apiCredentials, apiUrl, ApiError } from '@newjobday/shared';
 import { AppLayout } from '../layouts';
 import { Link, navigate } from '../router';
 
@@ -251,7 +251,7 @@ function CvUpload({ onDone, onSkip }: { onDone: (draft: Draft) => void; onSkip: 
         <input type="checkbox" className="mt-0.5 size-4 accent-brand" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
         <span>Tôi đồng ý lưu CV trong tài khoản và gửi CV cho Google Gemini để phân tích, như mô tả trong <Link to="/privacy" className="text-brand underline">Chính sách quyền riêng tư</Link>. Tôi có thể xoá CV bất cứ lúc nào.</span>
       </label>
-      <p className="text-xs text-muted">Mẹo: bỏ số điện thoại, địa chỉ nhà và số CCCD khỏi CV trước khi tải lên; JobRadar không cần chúng.</p>
+      <p className="text-xs text-muted">Mẹo: bỏ số điện thoại, địa chỉ nhà và số CCCD khỏi CV trước khi tải lên; NewJobDay không cần chúng.</p>
       {error && <Alert kind="error">{error}</Alert>}
       {busy && <Alert><span className="inline-flex items-center gap-2"><Spinner /> AI đang đọc CV, thường mất 10–40 giây…</span></Alert>}
       <div className="flex flex-wrap gap-3">
@@ -274,7 +274,7 @@ export function Onboarding() {
     <AppLayout>
       <div className="mx-auto max-w-3xl">
         <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Tạo hồ sơ của bạn</h1>
-        <p className="mt-2 text-muted">JobRadar dùng hồ sơ để chọn job hợp với bạn và để AI soạn hồ sơ ứng tuyển.</p>
+        <p className="mt-2 text-muted">NewJobDay dùng hồ sơ để chọn job hợp với bạn và để AI soạn hồ sơ ứng tuyển.</p>
         <div className="mt-8">
           {mode === 'choose' && (
             <div className="grid gap-4 sm:grid-cols-2">

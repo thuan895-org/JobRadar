@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from './router';
 import { useSession } from './session';
 
-const KEY = 'jr_ads_consent';
+const KEY = 'njd_ads_consent';
 export const readAdsConsent = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
 export const writeAdsConsent = (v: 'yes' | 'no') => { try { localStorage.setItem(KEY, v); } catch { /* private mode */ } };
 let scriptAdded = false;
@@ -44,7 +44,7 @@ export function AdCard({ google }: { google: boolean }) {
   const price = `${(config?.priceVnd ?? 79000).toLocaleString('vi-VN')}đ/tháng`;
   return (
     <aside aria-label="Quảng cáo" className="relative min-h-[120px] rounded-2xl border border-dashed border-line bg-surface p-4 sm:p-5">
-      <span className="absolute top-2 right-3 text-[10px] font-semibold tracking-wide text-muted uppercase">{google ? 'Quảng cáo' : 'JobRadar'}</span>
+      <span className="absolute top-2 right-3 text-[10px] font-semibold tracking-wide text-muted uppercase">{google ? 'Quảng cáo' : 'NewJobDay'}</span>
       {google ? (
         <ins ref={ref} className="adsbygoogle block" data-ad-client={config!.adsenseClient} data-ad-slot={config!.adsenseFeedSlot} data-ad-format="auto" data-full-width-responsive="true" />
       ) : (
@@ -63,7 +63,7 @@ export function AdCard({ google }: { google: boolean }) {
 export function AdsConsent({ decide }: { decide: (v: 'yes' | 'no') => void }) {
   return (
     <div role="region" aria-label="Tuỳ chọn quảng cáo" className="fixed inset-x-4 bottom-4 z-20 mx-auto max-w-xl rounded-2xl border border-line bg-surface p-4 text-sm shadow-xl">
-      <b>Quảng cáo trên JobRadar</b>
+      <b>Quảng cáo trên NewJobDay</b>
       <p className="mt-1 text-muted">Gói Free có quảng cáo của Google để giữ miễn phí. Google có thể dùng cookie để chọn quảng cáo. Bạn đồng ý chứ? <Link to="/privacy" className="text-brand underline">Chi tiết</Link></p>
       <div className="mt-3 flex justify-end gap-2">
         <button type="button" onClick={() => decide('no')} className="rounded-lg border border-line px-4 py-2 font-semibold hover:border-brand">Không</button>

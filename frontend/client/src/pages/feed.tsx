@@ -1,6 +1,6 @@
 // The main page: jobs picked for this user, with summaries, AI fit and apply kits.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Button, Card, Skeleton, Spinner, Toggle, api, siteUrl, useToast } from '@jobradar/shared';
+import { Alert, Button, Card, Skeleton, Spinner, Toggle, api, siteUrl, useToast } from '@newjobday/shared';
 import { AppLayout } from '../layouts';
 import { Link, navigate } from '../router';
 import { useSession } from '../session';
@@ -147,8 +147,8 @@ function JobCard({ job, ai, pro, highlights, onRetry, watch, onStatus, onKit, on
       <div className="flex gap-4">
         <ScoreBadge job={job} />
         <div className="min-w-0 flex-1">
-          {job.id.startsWith('jobradar:')
-            ? <Link to={`/jobs/${job.id.slice(9)}`} className="text-[17px] leading-snug font-semibold hover:text-brand">{job.title}</Link>
+          {(job.id.startsWith('newjobday:') || job.id.startsWith('jobradar:'))
+            ? <Link to={`/jobs/${job.id.replace(/^(newjobday|jobradar):/, '')}`} className="text-[17px] leading-snug font-semibold hover:text-brand">{job.title}</Link>
             : <a href={job.url} target="_blank" rel="noopener noreferrer" className="text-[17px] leading-snug font-semibold hover:text-brand">{job.title}</a>}
           <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-sm text-muted">
             {job.budgetText && <span className="font-semibold text-good">{job.budgetText}</span>}
@@ -157,10 +157,10 @@ function JobCard({ job, ai, pro, highlights, onRetry, watch, onStatus, onKit, on
           </div>
           {(job.matched.length > 0 || job.vietnameseClient || job.flag || (job.ai && job.ai.scam !== 'low')) && (
             <div className="mt-3 flex flex-wrap gap-1.5">
-              {job.flag === 'verified' && <span className="rounded-full bg-good-soft px-2.5 py-0.5 text-xs font-semibold text-good" title="Đội JobRadar đã kiểm tra job này">✓ Đã xác minh</span>}
+              {job.flag === 'verified' && <span className="rounded-full bg-good-soft px-2.5 py-0.5 text-xs font-semibold text-good" title="Đội NewJobDay đã kiểm tra job này">✓ Đã xác minh</span>}
               {job.flag === 'scam' && <span className="rounded-full bg-warn px-2.5 py-0.5 text-xs font-semibold text-surface">⛔ Đã xác nhận lừa đảo</span>}
               {job.flag === 'closed' && <span className="rounded-full bg-bg px-2.5 py-0.5 text-xs font-semibold text-muted">Đã đóng</span>}
-              {job.source === 'JobRadar' && <span className="rounded-full bg-brand px-2.5 py-0.5 text-xs font-semibold text-on-brand">Đăng trên JobRadar</span>}
+              {(job.source === 'NewJobDay' || job.source === 'JobRadar') && <span className="rounded-full bg-brand px-2.5 py-0.5 text-xs font-semibold text-on-brand">Đăng trên NewJobDay</span>}
               {job.ai?.scam === 'high' && <span className="rounded-full bg-warn-soft px-2.5 py-0.5 text-xs font-semibold text-warn">⚠️ Nghi lừa đảo</span>}
               {job.ai?.scam === 'medium' && <span className="rounded-full bg-warn-soft px-2.5 py-0.5 text-xs font-semibold text-warn">⚠️ Cần cẩn thận</span>}
               {job.vietnameseClient && <span className="rounded-full bg-good-soft px-2.5 py-0.5 text-xs font-semibold text-good">🇻🇳 Khách Việt</span>}
@@ -216,8 +216,8 @@ function JobCard({ job, ai, pro, highlights, onRetry, watch, onStatus, onKit, on
         {job.status === 'hidden' ? <Button onClick={() => onStatus('new')}>Hiện lại</Button> : <Button onClick={() => onStatus('hidden')}>🙈 Ẩn</Button>}
         <span className="ml-auto flex items-center gap-4 self-center">
           <button onClick={onReport} className="text-sm text-muted hover:text-warn" title="Báo cáo job lừa đảo, hết hạn, sai thông tin, hoặc nhờ kiểm tra">⚑ Báo cáo</button>
-          {job.id.startsWith('jobradar:')
-            ? <Link to={`/jobs/${job.id.slice(9)}`} className="text-sm font-semibold text-brand hover:underline">Ứng tuyển →</Link>
+          {(job.id.startsWith('newjobday:') || job.id.startsWith('jobradar:'))
+            ? <Link to={`/jobs/${job.id.replace(/^(newjobday|jobradar):/, '')}`} className="text-sm font-semibold text-brand hover:underline">Ứng tuyển →</Link>
             : <a href={job.url} target="_blank" rel="noopener noreferrer" className="text-sm font-semibold text-brand hover:underline">Mở job ↗</a>}
         </span>
       </div>
@@ -235,7 +235,7 @@ const STATUS_LABEL: Record<Status, string> = {
 const QUICK_TIPS = [
   'Mẹo: Bấm "Lưu" hoặc "Ẩn" giúp lọc danh sách gọn hơn — bạn luôn có thể bấm Hoàn tác ngay.',
   'Cảnh giác: Nhà tuyển dụng uy tín không bao giờ thu phí ứng tuyển, đặt cọc hay đòi giấy tờ tuỳ thân trước khi nhận việc.',
-  'Mẹo: Cập nhật hồ sơ kỹ năng hoặc tải CV PDF giúp JobRadar đẩy các job phù hợp nhất lên đầu danh sách.',
+  'Mẹo: Cập nhật hồ sơ kỹ năng hoặc tải CV PDF giúp NewJobDay đẩy các job phù hợp nhất lên đầu danh sách.',
 ];
 
 function FeedSkeleton({ posts, siteBase }: { posts?: { slug: string; title: string }[]; siteBase?: string }) {
@@ -445,7 +445,7 @@ export function FeedPage() {
         {!feed && !error && <FeedSkeleton posts={config?.recentPosts} siteBase={config?.siteUrl} />}
         {feed && jobs.length === 0 && (
           <Card className="py-12 text-center text-muted">
-            {tab === 'new' ? (query || source ? 'Không có job nào khớp bộ lọc.' : 'Chưa có job mới phù hợp. JobRadar quét các trang mỗi giờ, quay lại sau nhé.')
+            {tab === 'new' ? (query || source ? 'Không có job nào khớp bộ lọc.' : 'Chưa có job mới phù hợp. NewJobDay quét các trang mỗi giờ, quay lại sau nhé.')
               : tab === 'saved' ? 'Bạn chưa lưu job nào.' : tab === 'applied' ? 'Bạn chưa đánh dấu job nào là đã nộp.' : 'Không có job nào bị ẩn.'}
           </Card>
         )}
@@ -467,7 +467,7 @@ export function FeedPage() {
           <p className="text-center text-sm text-muted">Đang hiện {jobs.length} job phù hợp nhất trong {feed.total}. Dùng ô tìm kiếm để thu hẹp.</p>
         )}
         <p className="pt-4 text-center text-xs text-muted">
-          Dữ liệu từ Freelancer.com, Remotive, Remote OK, Himalayas, Jobicy, We Work Remotely và tin tuyển dụng trực tiếp trên JobRadar.
+          Dữ liệu từ Freelancer.com, Remotive, Remote OK, Himalayas, Jobicy, We Work Remotely và tin tuyển dụng trực tiếp trên NewJobDay.
         </p>
       </div>
       {ads.askConsent && <AdsConsent decide={ads.decide} />}

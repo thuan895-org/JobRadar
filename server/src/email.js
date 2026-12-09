@@ -10,7 +10,7 @@ export function emailConfigured() {
 function layout(title, body, button, link) {
   return `<!doctype html><html lang="vi"><body style="margin:0;background:#f6f7f9;font-family:-apple-system,Segoe UI,Roboto,sans-serif;color:#1d2330">
 <div style="max-width:480px;margin:32px auto;background:#fff;border:1px solid #e3e6ec;border-radius:12px;padding:28px">
-<div style="font-weight:700;font-size:18px;margin-bottom:16px">📡 JobRadar</div>
+<div style="font-weight:700;font-size:18px;margin-bottom:16px">📡 NewJobDay</div>
 <h1 style="font-size:20px;margin:0 0 12px">${esc(title)}</h1>
 <p style="line-height:1.6;color:#444">${body}</p>
 <p style="margin:24px 0"><a href="${esc(link)}" style="background:#2f6fed;color:#fff;text-decoration:none;padding:12px 20px;border-radius:8px;display:inline-block;font-weight:600">${esc(button)}</a></p>
@@ -42,7 +42,7 @@ async function sendEmail({ to, subject, html, link, isLocal }) {
 export function sendVerifyEmail(to, link, isLocal) {
   return sendEmail({
     to, link, isLocal,
-    subject: 'Xác minh email cho tài khoản JobRadar',
+    subject: 'Xác minh email cho tài khoản NewJobDay',
     html: layout('Xác minh địa chỉ email', 'Bấm nút bên dưới để xác minh email của bạn. Liên kết có hiệu lực trong 48 giờ.', 'Xác minh email', link),
   });
 }
@@ -51,14 +51,14 @@ export function sendApplicationEmail(to, jobTitle, link, isLocal) {
   return sendEmail({
     to, link, isLocal,
     subject: `Hồ sơ ứng tuyển mới: ${jobTitle}`.slice(0, 150),
-    html: layout('Bạn có hồ sơ ứng tuyển mới', `Một ứng viên vừa ứng tuyển tin <b>${esc(jobTitle)}</b> trên JobRadar.`, 'Xem hồ sơ', link),
+    html: layout('Bạn có hồ sơ ứng tuyển mới', `Một ứng viên vừa ứng tuyển tin <b>${esc(jobTitle)}</b> trên NewJobDay.`, 'Xem hồ sơ', link),
   });
 }
 
 export function sendResetEmail(to, link, isLocal) {
   return sendEmail({
     to, link, isLocal,
-    subject: 'Đặt lại mật khẩu JobRadar',
+    subject: 'Đặt lại mật khẩu NewJobDay',
     html: layout('Đặt lại mật khẩu', 'Bấm nút bên dưới để đặt mật khẩu mới. Liên kết có hiệu lực trong 1 giờ và chỉ dùng được một lần.', 'Đặt mật khẩu mới', link),
   });
 }

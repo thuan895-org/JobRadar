@@ -1,6 +1,6 @@
 // "Report this job": scam, expired, wrong details, or ask the team to check it.
 import { useEffect, useId, useRef, useState } from 'react';
-import { Alert, Button, Pills, TextArea, api } from '@jobradar/shared';
+import { Alert, Button, Pills, TextArea, api } from '@newjobday/shared';
 
 const KINDS = [
   { value: 'scam', label: '⚠️ Có dấu hiệu lừa đảo' },
@@ -43,7 +43,7 @@ export function ReportDialog({ job, onClose }: { job: { id: string; title: strin
         </div>
         {state === 'done' ? (
           <>
-            <Alert kind="success">Cảm ơn bạn! Đội JobRadar sẽ kiểm tra. Job bị xác nhận lừa đảo sẽ được gỡ khỏi danh sách của mọi người.</Alert>
+            <Alert kind="success">Cảm ơn bạn! Đội NewJobDay sẽ kiểm tra. Job bị xác nhận lừa đảo sẽ được gỡ khỏi danh sách của mọi người.</Alert>
             <div className="text-right"><Button type="button" onClick={() => ref.current?.close()}>Đóng</Button></div>
           </>
         ) : (

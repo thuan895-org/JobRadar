@@ -1,8 +1,8 @@
 {
-  "name": "@jobradar/server",
+  "name": "@newjobday/server",
   "version": "1.0.0",
   "private": true,
-  "description": "JobRadar API and job scanner: collects remote jobs from public APIs, scores them, AI summaries, Telegram alerts.",
+  "description": "NewJobDay API and job scanner: collects remote jobs from public APIs, scores them, AI summaries, Telegram alerts.",
   "type": "module",
   "engines": {
     "node": ">=22.5"

@@ -1,5 +1,5 @@
 /*
- * JobRadar design tokens, shared by the user app and the admin app.
+ * NewJobDay design tokens, shared by the user app and the admin app.
  * Colors are CSS variables so dark mode only swaps the values; Tailwind
  * exposes them as utilities (bg-surface, text-muted, border-line, ...).
  * Contrast targets WCAG 2.2 AA (>= 4.5:1 normal text on both bg and soft badges).

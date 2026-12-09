@@ -1,6 +1,6 @@
 // Plans (Free / Pro), the checkout page, and personal Telegram settings.
 import { useEffect, useState } from 'react';
-import { Alert, Button, Card, ConfirmDialog, Pills, Spinner, Toggle, api, daysLeft, type User } from '@jobradar/shared';
+import { Alert, Button, Card, ConfirmDialog, Pills, Spinner, Toggle, api, daysLeft, type User } from '@newjobday/shared';
 import { AppLayout } from '../layouts';
 import { Link, navigate } from '../router';
 import { useSession } from '../session';

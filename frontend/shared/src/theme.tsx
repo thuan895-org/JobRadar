@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 
 export type ThemeMode = 'system' | 'light' | 'dark';
-const KEY = 'jr_theme';
+const KEY = 'njd_theme';
 
 function readTheme(): ThemeMode {
   try {

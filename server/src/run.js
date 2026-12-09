@@ -12,7 +12,7 @@ import { aiConfigured, scoreJobs } from './ai.js';
 // The scan in progress, if any: a second request waits for it instead of starting another.
 let current = null;
 
-/** Public link to the JobRadar page, used in Telegram messages. */
+/** Public link to the NewJobDay page, used in Telegram messages. */
 export function appUrl(config) {
   return (process.env.PUBLIC_URL || `http://localhost:${config.port}`).replace(/\/+$/, '');
 }

@@ -73,12 +73,12 @@ Tạo **2 project Cloudflare Pages** kết nối cùng 1 repo GitHub:
 ## 4. Bật Cloudflare R2 lưu CV PDF (0đ tới 10 GB)
 
 Code SigV4 R2 đã có sẵn trong [server/src/storage.js](../server/src/storage.js).
-1. Vào **Cloudflare Dashboard → R2 → Create bucket** (ví dụ tên `jobradar-cv`, chọn vùng APAC).
-2. Vào **Manage R2 API Tokens → Create API token** (quyền *Object Read & Write* riêng cho bucket `jobradar-cv`).
+1. Vào **Cloudflare Dashboard → R2 → Create bucket** (ví dụ tên `newjobday-cv`, chọn vùng APAC).
+2. Vào **Manage R2 API Tokens → Create API token** (quyền *Object Read & Write* riêng cho bucket `newjobday-cv`).
 3. Thêm 4 biến vào **Render → Environment**:
    ```env
    R2_ENDPOINT=https://<ACCOUNT_ID>.r2.cloudflarestorage.com
-   R2_BUCKET=jobradar-cv
+   R2_BUCKET=newjobday-cv
    R2_ACCESS_KEY_ID=<access-key>
    R2_SECRET_ACCESS_KEY=<secret-key>
    ```
@@ -93,7 +93,7 @@ Code SigV4 R2 đã có sẵn trong [server/src/storage.js](../server/src/storage
 2. Tạo API Key và điền vào Render:
    ```env
    RESEND_API_KEY=re_...
-   EMAIL_FROM=JobRadar <noreply@yourdomain.com>
+   EMAIL_FROM=NewJobDay <noreply@newjobday.com>
    ```
 
 ### Google OAuth
@@ -120,7 +120,7 @@ Code SigV4 R2 đã có sẵn trong [server/src/storage.js](../server/src/storage
 ### B. Tách luồng quét job sang GitHub Actions ([.github/workflows/scan.yml](../.github/workflows/scan.yml))
 1. Vào **GitHub Repo → Settings → Secrets and variables → Actions → New repository secret**.
 2. Thêm các secret: `DATABASE_URL` (bắt buộc), `GEMINI_API_KEY`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `TELEGRAM_CHANNEL_ID`, `TELEGRAM_CHANNEL_URL`, `PUBLIC_URL`, `CLIENT_URL`, `SITE_URL`.
-3. Chạy thử 1 lần bằng tay tại tab **Actions → JobRadar Scanner → Run workflow**.
+3. Chạy thử 1 lần bằng tay tại tab **Actions → NewJobDay Scanner → Run workflow**.
 4. Khi thấy chạy xanh, đặt `DISABLE_IN_PROCESS_SCAN=1` trên Render để web API dành 100% CPU & RAM phục vụ người dùng.
 
 ---

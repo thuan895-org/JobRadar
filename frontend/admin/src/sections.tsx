@@ -1,6 +1,6 @@
 // Admin pages: job reports, job sources, AI usage, payments.
 import { useEffect, useState, type ReactNode } from 'react';
-import { Alert, Button, Card, ConfirmDialog, PromptDialog, Spinner, api, useToast } from '@jobradar/shared';
+import { Alert, Button, Card, ConfirmDialog, PromptDialog, Spinner, api, useToast } from '@newjobday/shared';
 
 const fmt = (iso: string | null) => (iso ? new Date(iso).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' }) : '—');
 const num = (n: number | null | undefined) => (n ?? 0).toLocaleString('vi-VN');
@@ -375,7 +375,7 @@ export function JobPosts() {
             <div className="min-w-0">
               <div className="font-semibold">{p.title}</div>
               <div className="text-sm text-muted">{p.company}{p.companyUrl ? <> · <a href={p.companyUrl} target="_blank" rel="noopener noreferrer nofollow" className="text-brand">{p.companyUrl}</a></> : null} · {p.kind}{p.budgetText ? ` · ${p.budgetText}` : ''}</div>
-              <div className="text-xs text-muted">{p.employerEmail} · gửi {fmt(p.createdAt)} · {p.applyMode === 'url' ? `nhận hồ sơ qua ${p.applyUrl}` : 'nhận hồ sơ trên JobRadar'}</div>
+              <div className="text-xs text-muted">{p.employerEmail} · gửi {fmt(p.createdAt)} · {p.applyMode === 'url' ? `nhận hồ sơ qua ${p.applyUrl}` : 'nhận hồ sơ trên NewJobDay'}</div>
               {p.rejectReason && <div className="mt-1 text-xs text-warn">Đã từ chối: {p.rejectReason}</div>}
             </div>
             <div className="flex flex-wrap gap-2">

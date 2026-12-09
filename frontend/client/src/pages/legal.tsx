@@ -10,7 +10,7 @@ const UPDATED = '26/11/2026';
 function useOperator() {
   const { config } = useSession();
   return {
-    name: config?.operatorName || 'đơn vị vận hành JobRadar',
+    name: config?.operatorName || 'đơn vị vận hành NewJobDay',
     email: config?.contactEmail || '',
   };
 }
@@ -28,7 +28,7 @@ export function Privacy() {
     <DocLayout>
       <h1>Chính sách quyền riêng tư</h1>
       <p className="updated">Cập nhật: {UPDATED}</p>
-      <p>Chính sách này giải thích JobRadar thu thập dữ liệu cá nhân nào của bạn, dùng để làm gì, chia sẻ với ai và bạn có những quyền gì, theo Luật Bảo vệ dữ liệu cá nhân và các văn bản hướng dẫn của Việt Nam.</p>
+      <p>Chính sách này giải thích NewJobDay thu thập dữ liệu cá nhân nào của bạn, dùng để làm gì, chia sẻ với ai và bạn có những quyền gì, theo Luật Bảo vệ dữ liệu cá nhân và các văn bản hướng dẫn của Việt Nam.</p>
 
       <h2>1. Ai xử lý dữ liệu của bạn</h2>
       <p>Bên kiểm soát và xử lý dữ liệu là {op.name}.</p>
@@ -47,7 +47,7 @@ export function Privacy() {
       <ul>
         <li>Lọc và xếp hạng job phù hợp với hồ sơ của bạn, tóm tắt job, chấm mức phù hợp và soạn nháp hồ sơ ứng tuyển theo yêu cầu của bạn.</li>
         <li>Gửi thông báo job qua Telegram và email liên quan đến tài khoản (xác minh email, đặt lại mật khẩu, có hồ sơ ứng tuyển mới).</li>
-        <li>Khi bạn <b>ứng tuyển một tin đăng trên JobRadar</b> và tích ô đồng ý: chia sẻ tên, email, lời nhắn, nội dung hồ sơ và (nếu bạn chọn) CV của bạn với đúng nhà tuyển dụng đăng tin đó. Nhà tuyển dụng tự chịu trách nhiệm về việc dùng các thông tin này để tuyển dụng.</li>
+        <li>Khi bạn <b>ứng tuyển một tin đăng trên NewJobDay</b> và tích ô đồng ý: chia sẻ tên, email, lời nhắn, nội dung hồ sơ và (nếu bạn chọn) CV của bạn với đúng nhà tuyển dụng đăng tin đó. Nhà tuyển dụng tự chịu trách nhiệm về việc dùng các thông tin này để tuyển dụng.</li>
         <li>Bảo mật, chống lạm dụng và hỗ trợ khi bạn liên hệ.</li>
       </ul>
       <p>Chúng tôi không bán dữ liệu của bạn và không dùng dữ liệu của bạn để quảng cáo nhắm theo cá nhân.</p>
@@ -80,10 +80,10 @@ export function Privacy() {
       <p>Kết nối được mã hoá (HTTPS), mật khẩu được băm bằng thuật toán scrypt, phiên đăng nhập có thể bị thu hồi. Nếu xảy ra sự cố lộ lọt dữ liệu, chúng tôi sẽ thông báo cho bạn và cơ quan có thẩm quyền theo quy định.</p>
 
       <h2>9. Cookie và quảng cáo</h2>
-      <p>Chúng tôi dùng cookie cần thiết để giữ trạng thái đăng nhập. Gói Free, trang chủ và blog có thể hiển thị quảng cáo của <b>Google AdSense</b> để giữ dịch vụ miễn phí. Quảng cáo của Google <b>chỉ được tải sau khi bạn bấm "Đồng ý"</b> trên thông báo quảng cáo; khi đó Google có thể dùng cookie và địa chỉ IP để chọn và đo lường quảng cáo, theo chính sách của Google. Nếu bạn bấm "Không", chỉ có thông tin giới thiệu của JobRadar ở các vị trí đó. Lựa chọn được lưu trong trình duyệt của bạn; xoá dữ liệu trang web để chọn lại. Gói Pro không có quảng cáo. Chúng tôi không chia sẻ hồ sơ, CV hay danh sách job của bạn cho bên quảng cáo.</p>
+      <p>Chúng tôi dùng cookie cần thiết để giữ trạng thái đăng nhập. Gói Free, trang chủ và blog có thể hiển thị quảng cáo của <b>Google AdSense</b> để giữ dịch vụ miễn phí. Quảng cáo của Google <b>chỉ được tải sau khi bạn bấm "Đồng ý"</b> trên thông báo quảng cáo; khi đó Google có thể dùng cookie và địa chỉ IP để chọn và đo lường quảng cáo, theo chính sách của Google. Nếu bạn bấm "Không", chỉ có thông tin giới thiệu của NewJobDay ở các vị trí đó. Lựa chọn được lưu trong trình duyệt của bạn; xoá dữ liệu trang web để chọn lại. Gói Pro không có quảng cáo. Chúng tôi không chia sẻ hồ sơ, CV hay danh sách job của bạn cho bên quảng cáo.</p>
 
       <h2>10. Độ tuổi</h2>
-      <p>JobRadar dành cho người từ đủ 18 tuổi.</p>
+      <p>NewJobDay dành cho người từ đủ 18 tuổi.</p>
 
       <h2>11. Thay đổi chính sách</h2>
       <p>Khi nội dung chính sách thay đổi, chúng tôi sẽ thông báo trong ứng dụng và đề nghị bạn đồng ý lại trước khi tiếp tục sử dụng.</p>
@@ -98,45 +98,45 @@ export function Terms() {
     <DocLayout>
       <h1>Điều khoản sử dụng</h1>
       <p className="updated">Cập nhật: {UPDATED}</p>
-      <p>Khi tạo tài khoản và sử dụng JobRadar, bạn đồng ý với các điều khoản dưới đây. Dịch vụ do {op.name} vận hành.</p>
+      <p>Khi tạo tài khoản và sử dụng NewJobDay, bạn đồng ý với các điều khoản dưới đây. Dịch vụ do {op.name} vận hành.</p>
 
       <h2>1. Dịch vụ</h2>
-      <p>JobRadar tổng hợp tin tuyển dụng remote và freelance từ các nguồn công khai. Mỗi tin dẫn về trang gốc, nơi bạn tự ứng tuyển. JobRadar không phải nhà tuyển dụng và không bảo đảm tin còn hiệu lực, chính xác hay đáng tin cậy.</p>
+      <p>NewJobDay tổng hợp tin tuyển dụng remote và freelance từ các nguồn công khai. Mỗi tin dẫn về trang gốc, nơi bạn tự ứng tuyển. NewJobDay không phải nhà tuyển dụng và không bảo đảm tin còn hiệu lực, chính xác hay đáng tin cậy.</p>
 
       <h2>2. Tài khoản</h2>
       <p>Bạn phải từ đủ 18 tuổi, cung cấp thông tin đúng và tự bảo vệ mật khẩu của mình. Mỗi người chỉ dùng một tài khoản.</p>
 
       <h2>3. AI soạn, bạn quyết định</h2>
-      <p>Các tính năng AI (tóm tắt, chấm mức phù hợp, soạn proposal và câu trả lời) chỉ tạo bản nháp và có thể sai. Bạn có trách nhiệm đọc lại và chỉnh sửa trước khi dùng. JobRadar không bao giờ tự nộp đơn, gửi tin nhắn hay liên hệ nhà tuyển dụng thay bạn.</p>
+      <p>Các tính năng AI (tóm tắt, chấm mức phù hợp, soạn proposal và câu trả lời) chỉ tạo bản nháp và có thể sai. Bạn có trách nhiệm đọc lại và chỉnh sửa trước khi dùng. NewJobDay không bao giờ tự nộp đơn, gửi tin nhắn hay liên hệ nhà tuyển dụng thay bạn.</p>
 
       <h2>4. Điều khoản của các trang tuyển dụng</h2>
-      <p>Bạn tự tuân thủ điều khoản của các trang nơi bạn ứng tuyển (ví dụ Freelancer.com, Upwork). Không dùng JobRadar để vi phạm các điều khoản đó, chẳng hạn gửi đơn hàng loạt tự động.</p>
+      <p>Bạn tự tuân thủ điều khoản của các trang nơi bạn ứng tuyển (ví dụ Freelancer.com, Upwork). Không dùng NewJobDay để vi phạm các điều khoản đó, chẳng hạn gửi đơn hàng loạt tự động.</p>
 
       <h2>5. Cảnh giác lừa đảo</h2>
-      <p>Cảnh báo lừa đảo của JobRadar chỉ mang tính tham khảo. Không chuyển tiền, đặt cọc hay cung cấp giấy tờ tuỳ thân cho bên tuyển dụng chưa xác minh. Hãy báo cáo tin đáng ngờ để chúng tôi kiểm tra.</p>
+      <p>Cảnh báo lừa đảo của NewJobDay chỉ mang tính tham khảo. Không chuyển tiền, đặt cọc hay cung cấp giấy tờ tuỳ thân cho bên tuyển dụng chưa xác minh. Hãy báo cáo tin đáng ngờ để chúng tôi kiểm tra.</p>
 
       <h2>6. Gói dịch vụ</h2>
       <p>Tài khoản mới được dùng thử miễn phí mọi tính năng trong 7 ngày. Sau đó bạn có thể dùng gói Miễn phí hoặc gói Pro ({(config?.priceVnd ?? 79000).toLocaleString('vi-VN')}đ/tháng). Cách thanh toán sẽ được công bố trong ứng dụng. Nếu giá thay đổi, chúng tôi thông báo trước khi áp dụng.</p>
 
       <h2>7. Hành vi bị cấm</h2>
       <ul>
-        <li>Thu thập dữ liệu tự động từ JobRadar, hoặc dùng tính năng AI để tạo nội dung vi phạm pháp luật.</li>
+        <li>Thu thập dữ liệu tự động từ NewJobDay, hoặc dùng tính năng AI để tạo nội dung vi phạm pháp luật.</li>
         <li>Tạo nhiều tài khoản để lách giới hạn, chia sẻ tài khoản trả phí, hoặc tấn công, làm gián đoạn dịch vụ.</li>
       </ul>
 
-      <h2>7a. Nhà tuyển dụng đăng tin trên JobRadar</h2>
+      <h2>7a. Nhà tuyển dụng đăng tin trên NewJobDay</h2>
       <ul>
-        <li>Tin phải là việc làm có thật, mô tả trung thực; JobRadar duyệt trước khi hiển thị và có thể từ chối, đóng hoặc gỡ tin bất kỳ lúc nào.</li>
+        <li>Tin phải là việc làm có thật, mô tả trung thực; NewJobDay duyệt trước khi hiển thị và có thể từ chối, đóng hoặc gỡ tin bất kỳ lúc nào.</li>
         <li><b>Nghiêm cấm thu bất kỳ khoản phí nào của ứng viên</b> (phí hồ sơ, đặt cọc, mua khoá học, mua thiết bị…), yêu cầu giấy tờ tuỳ thân trước khi tuyển, hoặc tuyển cho việc vi phạm pháp luật.</li>
         <li>Thông tin ứng viên nhận được chỉ được dùng để tuyển dụng cho tin đó, không chia sẻ cho bên khác, và phải được xoá khi không còn cần.</li>
-        <li>JobRadar không phải bên tuyển dụng hay trung gian thanh toán, không bảo đảm kết quả tuyển dụng.</li>
+        <li>NewJobDay không phải bên tuyển dụng hay trung gian thanh toán, không bảo đảm kết quả tuyển dụng.</li>
       </ul>
 
       <h2>8. Quyền sở hữu</h2>
       <p>Nội dung tin tuyển dụng thuộc về bên đăng tin và trang nguồn. Hồ sơ, CV và nội dung bạn tạo thuộc về bạn.</p>
 
       <h2>9. Giới hạn trách nhiệm</h2>
-      <p>Dịch vụ được cung cấp theo hiện trạng. Trong phạm vi pháp luật cho phép, JobRadar không chịu trách nhiệm về kết quả ứng tuyển, về giao dịch giữa bạn và bên tuyển dụng, hay về thiệt hại phát sinh từ nội dung của bên thứ ba.</p>
+      <p>Dịch vụ được cung cấp theo hiện trạng. Trong phạm vi pháp luật cho phép, NewJobDay không chịu trách nhiệm về kết quả ứng tuyển, về giao dịch giữa bạn và bên tuyển dụng, hay về thiệt hại phát sinh từ nội dung của bên thứ ba.</p>
 
       <h2>10. Chấm dứt</h2>
       <p>Bạn có thể xoá tài khoản bất cứ lúc nào trong mục Tài khoản. Chúng tôi có thể tạm khoá hoặc chấm dứt tài khoản vi phạm điều khoản này.</p>

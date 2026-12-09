@@ -1,8 +1,8 @@
 {
-  "name": "jobradar",
+  "name": "newjobday",
   "version": "1.0.0",
   "private": true,
-  "description": "JobRadar: remote jobs for people in Vietnam. Server, user app and admin app in one repository.",
+  "description": "NewJobDay (New job đây!): remote jobs for people in Vietnam. Server, user app and admin app in one repository.",
   "engines": {
     "node": ">=22.12"
   },
@@ -14,16 +14,16 @@
   ],
   "scripts": {
     "start": "node --disable-warning=ExperimentalWarning server/src/server.js",
-    "dev:server": "npm --workspace @jobradar/server run start",
-    "dev:client": "npm --workspace @jobradar/client run dev",
-    "dev:admin": "npm --workspace @jobradar/admin run dev",
-    "build": "npm --workspace @jobradar/client --workspace @jobradar/admin run build",
-    "build:client": "npm --workspace @jobradar/client run build",
-    "build:admin": "npm --workspace @jobradar/admin run build",
-    "fetch": "npm --workspace @jobradar/server run fetch",
-    "migrate": "npm --workspace @jobradar/server run migrate",
-    "telegram:chatid": "npm --workspace @jobradar/server run telegram:chatid",
-    "test": "npm --workspace @jobradar/server test --",
+    "dev:server": "npm --workspace @newjobday/server run start",
+    "dev:client": "npm --workspace @newjobday/client run dev",
+    "dev:admin": "npm --workspace @newjobday/admin run dev",
+    "build": "npm --workspace @newjobday/client --workspace @newjobday/admin run build",
+    "build:client": "npm --workspace @newjobday/client run build",
+    "build:admin": "npm --workspace @newjobday/admin run build",
+    "fetch": "npm --workspace @newjobday/server run fetch",
+    "migrate": "npm --workspace @newjobday/server run migrate",
+    "telegram:chatid": "npm --workspace @newjobday/server run telegram:chatid",
+    "test": "npm --workspace @newjobday/server test --",
     "test:frontend": "node --disable-warning=ExperimentalWarning --test frontend/test/frontend.test.mjs"
   }
 }

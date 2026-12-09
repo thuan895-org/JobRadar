@@ -1,9 +1,9 @@
-// Runs the real JobRadar server on in-memory Postgres, with Telegram, Gemini and job sources faked.
+// Runs the real NewJobDay server on in-memory Postgres, with Telegram, Gemini and job sources faked.
 import { register } from 'node:module';
 import { existsSync, writeFileSync } from 'node:fs';
 register('./hooks.mjs', import.meta.url);
 const FAIL_FLAG = new URL('./tg-fail', import.meta.url);
-Object.assign(process.env, { DATABASE_URL: 'pglite://memory', APP_PASSWORD: '', HOST: '127.0.0.1', GEMINI_API_KEY: 'mock-key', TELEGRAM_BOT_TOKEN: 'mock-token', TELEGRAM_CHAT_ID: '555', PUBLIC_URL: process.env.TEST_PUBLIC_URL ?? `http://localhost:${process.env.PORT ?? 4321}`, ADMIN_EMAILS: 'Admin@Test.vn', GOOGLE_CLIENT_ID: 'gid.apps.googleusercontent.com', GOOGLE_CLIENT_SECRET: 'gsecret', RESEND_API_KEY: 'mock-resend', EMAIL_FROM: 'JobRadar <noreply@test.vn>', LEGAL_OPERATOR: 'Nguyễn Văn Test', CONTACT_EMAIL: 'lienhe@test.vn', ADSENSE_CLIENT: 'ca-pub-1234567890123456', ADSENSE_SLOT_POST: '111', ADSENSE_SLOT_FEED: '222', TELEGRAM_CHANNEL_URL: 'https://t.me/jobradar_test' });
+Object.assign(process.env, { DATABASE_URL: 'pglite://memory', APP_PASSWORD: '', HOST: '127.0.0.1', GEMINI_API_KEY: 'mock-key', TELEGRAM_BOT_TOKEN: 'mock-token', TELEGRAM_CHAT_ID: '555', PUBLIC_URL: process.env.TEST_PUBLIC_URL ?? `http://localhost:${process.env.PORT ?? 4321}`, ADMIN_EMAILS: 'Admin@Test.vn', GOOGLE_CLIENT_ID: 'gid.apps.googleusercontent.com', GOOGLE_CLIENT_SECRET: 'gsecret', RESEND_API_KEY: 'mock-resend', EMAIL_FROM: 'NewJobDay <noreply@test.vn>', LEGAL_OPERATOR: 'Nguyễn Văn Test', CONTACT_EMAIL: 'lienhe@test.vn', ADSENSE_CLIENT: 'ca-pub-1234567890123456', ADSENSE_SLOT_POST: '111', ADSENSE_SLOT_FEED: '222', TELEGRAM_CHANNEL_URL: 'https://t.me/newjobday_test' });
 globalThis.fetch = async (url, init) => {
   url = String(url);
   if (url.includes('api.telegram.org')) {
@@ -13,7 +13,7 @@ globalThis.fetch = async (url, init) => {
       console.error(`[mock-tg] sendMessage chat=${body.chat_id} -> 400 chat not found`);
       return new Response('{"ok":false,"error_code":400,"description":"Bad Request: chat not found"}', { status: 400 });
     }
-    if (method === 'getMe') return new Response('{"ok":true,"result":{"username":"JobRadarTestBot"}}', { status: 200 });
+    if (method === 'getMe') return new Response('{"ok":true,"result":{"username":"NewJobDayTestBot"}}', { status: 200 });
     console.error(`[mock-tg] ${method} ${method === 'setWebhook' ? `url=${body.url} secret=${body.secret_token.length}chars updates=${body.allowed_updates}` : `chat=${body.chat_id} text=${JSON.stringify(body.text.slice(0, 90))}`}`);
     return new Response('{"ok":true,"result":true}', { status: 200 });
   }

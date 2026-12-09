@@ -1,5 +1,5 @@
 const R = new URL('../src/', import.meta.url).href;
-process.env.TELEGRAM_CHANNEL_ID = '@jobradar_test';
+process.env.TELEGRAM_CHANNEL_ID = '@newjobday_test';
 process.env.CHANNEL_DIGEST_HOUR = '0';
 const { initDb, pool } = await import(R + 'db.js');
 const { createUser } = await import(R + 'accounts.js');
@@ -63,7 +63,7 @@ await channelDigest(config, 'http://test').catch(() => { failed = true; });
 check('a failed channel digest does not lock out retries for the day', failed);
 reset();
 r = await channelDigest(config, 'http://test');
-check('the channel gets a daily digest grouped by field (and under 4096 chars)', r && tg.chats[0] === '@jobradar_test' && tg.full[0].length < 4096 && tg.full[0].includes('<b>Frontend / Web</b>') && tg.full[0].includes('/app/signup'), tg.full[0]?.slice(0, 120));
+check('the channel gets a daily digest grouped by field (and under 4096 chars)', r && tg.chats[0] === '@newjobday_test' && tg.full[0].length < 4096 && tg.full[0].includes('<b>Frontend / Web</b>') && tg.full[0].includes('/app/signup'), tg.full[0]?.slice(0, 120));
 reset();
 r = await channelDigest(config, 'http://test');
 check('…only once a day', r === false && tg.chats.length === 0);

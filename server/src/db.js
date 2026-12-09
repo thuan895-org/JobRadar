@@ -178,7 +178,7 @@ export async function initDb() {
       output_tokens INTEGER NOT NULL DEFAULT 0
     );
     CREATE INDEX IF NOT EXISTS ai_usage_at ON ai_usage(at);
-    -- Jobs posted on JobRadar by employers; approved posts also live in jobs as 'jobradar:<id>'.
+    -- Jobs posted on NewJobDay by employers; approved posts also live in jobs as 'newjobday:<id>'.
     CREATE TABLE IF NOT EXISTS job_posts (
       id TEXT PRIMARY KEY,
       employer_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -203,7 +203,7 @@ export async function initDb() {
       expires_at TEXT
     );
     CREATE INDEX IF NOT EXISTS job_posts_status ON job_posts(status, created_at);
-    -- Applications sent inside JobRadar. The profile text is a snapshot taken when applying.
+    -- Applications sent inside NewJobDay. The profile text is a snapshot taken when applying.
     CREATE TABLE IF NOT EXISTS applications (
       id TEXT PRIMARY KEY,
       post_id TEXT NOT NULL REFERENCES job_posts(id) ON DELETE CASCADE,

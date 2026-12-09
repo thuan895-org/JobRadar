@@ -43,8 +43,8 @@ check('admin sees it pending with the employer email', r.data.posts.length === 1
 r = await admin('POST', `/api/admin/job-posts/${id}/approve`, {});
 check('admin approves', r.status === 200);
 r = await cand('GET', '/api/feed?minScore=-999');
-const inFeed = r.data.jobs.find((j) => j.id === `jobradar:${id}`);
-check('it appears in feeds as a verified JobRadar job, scored for the user', inFeed && inFeed.source === 'JobRadar' && inFeed.flag === 'verified' && inFeed.matched.includes('Frontend / Web'), JSON.stringify(inFeed && { s: inFeed.score, m: inFeed.matched }));
+const inFeed = r.data.jobs.find((j) => j.id === `newjobday:${id}`);
+check('it appears in feeds as a verified NewJobDay job, scored for the user', inFeed && inFeed.source === 'NewJobDay' && inFeed.flag === 'verified' && inFeed.matched.includes('Frontend / Web'), JSON.stringify(inFeed && { s: inFeed.score, m: inFeed.matched }));
 r = await cand('GET', `/viec-lam/${id}`);
 check('public page with JobPosting data for Google', r.status === 200 && r.data.includes('"@type":"JobPosting"') && r.data.includes('"directApply":true') && r.data.includes('"applicantLocationRequirements"'));
 check('sitemap includes it', (await cand('GET', '/sitemap.xml')).data.includes(`/viec-lam/${id}`));
@@ -63,7 +63,7 @@ check('the employer gets an email with a link to the applicants', mail.to === 'h
 r = await cand('POST', `/api/board/${id}/apply`, { message: 'Em làm React 3 năm, gửi lại lần nữa.', consent: true });
 check('applying twice is refused', r.status === 409);
 r = await cand('GET', '/api/feed?tab=applied');
-check('the job moves to the candidate\'s Applied tab', r.data.jobs.some((j) => j.id === `jobradar:${id}`));
+check('the job moves to the candidate\'s Applied tab', r.data.jobs.some((j) => j.id === `newjobday:${id}`));
 
 console.log('\n== Employer review ==');
 r = await emp('GET', `/api/employer/posts/${id}/applications`);
@@ -94,17 +94,17 @@ check('the employer sees the reason', r.data.posts.find((p) => p.id === pending2
 r = await emp('POST', `/api/employer/posts/${id}`, { ...good, title: 'Lập trình viên React làm landing page (sửa)' });
 check('editing an approved post sends it back to review', r.data.post.status === 'pending');
 r = await other('GET', '/api/feed?minScore=-999');
-check('…and hides it from feeds meanwhile', !r.data.jobs.some((j) => j.id === `jobradar:${id}`));
+check('…and hides it from feeds meanwhile', !r.data.jobs.some((j) => j.id === `newjobday:${id}`));
 await admin('POST', `/api/admin/job-posts/${id}/approve`, {});
 r = await other('GET', '/api/feed?minScore=-999');
-check('approved again, it is back with the new title', r.data.jobs.find((j) => j.id === `jobradar:${id}`)?.title.endsWith('(sửa)'));
+check('approved again, it is back with the new title', r.data.jobs.find((j) => j.id === `newjobday:${id}`)?.title.endsWith('(sửa)'));
 r = await emp('POST', `/api/employer/posts/${id}/close`, {});
 check('the employer closes it', r.data.post.status === 'closed');
 check('closed: the public page says so (410)', (await other('GET', `/viec-lam/${id}`)).status === 410);
 r = await other('GET', '/api/feed?minScore=-999');
-check('closed: gone from New', !r.data.jobs.some((j) => j.id === `jobradar:${id}`));
+check('closed: gone from New', !r.data.jobs.some((j) => j.id === `newjobday:${id}`));
 r = await cand('GET', '/api/feed?tab=applied');
-check('closed: the applicant still sees it, marked closed', r.data.jobs.find((j) => j.id === `jobradar:${id}`)?.flag === 'closed');
+check('closed: the applicant still sees it, marked closed', r.data.jobs.find((j) => j.id === `newjobday:${id}`)?.flag === 'closed');
 r = await cand('POST', `/api/board/${id}/apply`, { message: 'Còn nhận không ạ, em muốn ứng tuyển.', consent: true });
 check('closed: no more applications', r.status === 404);
 

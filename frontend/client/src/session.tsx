@@ -1,6 +1,6 @@
 // Who is logged in, and the server's public settings, for every page.
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
-import { api, ApiError, setUnauthorizedHandler, type PublicConfig, type User } from '@jobradar/shared';
+import { api, ApiError, setUnauthorizedHandler, type PublicConfig, type User } from '@newjobday/shared';
 import { clearFeedCache } from './feed-cache';
 
 type Session = {

@@ -6,7 +6,7 @@ globalThis.gemini = { scored: [] };
 globalThis.fetch = async (url, init) => {
   url = String(url);
   if (url.includes('api.telegram.org')) {
-    if (url.endsWith('/getMe')) return new Response('{"ok":true,"result":{"username":"JobRadarTestBot"}}', { status: 200 });
+    if (url.endsWith('/getMe')) return new Response('{"ok":true,"result":{"username":"NewJobDayTestBot"}}', { status: 200 });
     tg.calls++;
     (tg.chats ??= []).push(String(JSON.parse(init.body).chat_id));
     if (tg.failAt === tg.calls) return new Response(JSON.stringify({ ok: false, description: 'Too Many Requests: retry after 5' }), { status: 429 });

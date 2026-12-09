@@ -25,7 +25,7 @@ check('without R2, CV is saved and read directly from Postgres', Buffer.from(leg
 
 // 2. Enable R2 with in-memory S3 mock
 process.env.R2_ENDPOINT = 'https://acct.r2.cloudflarestorage.com';
-process.env.R2_BUCKET = 'jobradar-cv';
+process.env.R2_BUCKET = 'newjobday-cv';
 process.env.R2_ACCESS_KEY_ID = 'AKIAEXAMPLE';
 process.env.R2_SECRET_ACCESS_KEY = 'secret-example-key';
 process.env.R2_REGION = 'auto';
@@ -34,7 +34,7 @@ check('storageConfigured() is true when R2_* env vars are set', storageConfigure
 // 3. AWS SigV4 header format check
 const signed = signAwsV4({
   method: 'PUT',
-  url: new URL('https://acct.r2.cloudflarestorage.com/jobradar-cv/cv/u1/file.pdf'),
+  url: new URL('https://acct.r2.cloudflarestorage.com/newjobday-cv/cv/u1/file.pdf'),
   headers: { 'content-type': 'application/pdf' },
   body: Buffer.from('hello'),
   now: new Date('2026-12-06T04:00:00Z'),

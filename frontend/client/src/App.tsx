@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { ErrorBoundary, Logo, Skeleton, ToastProvider } from '@jobradar/shared';
+import { ErrorBoundary, Logo, Skeleton, ToastProvider } from '@newjobday/shared';
 import { navigate, safeNext, useRoute } from './router';
 import { SessionProvider, useSession } from './session';
 import { Consent, Forgot, Login, Reset, Signup, Verify } from './pages/auth';
@@ -39,7 +39,7 @@ function Redirect({ to }: { to: string }) {
 
 function AppShellSkeleton() {
   return (
-    <div className="min-h-screen" role="status" aria-busy="true" aria-label="Đang tải JobRadar">
+    <div className="min-h-screen" role="status" aria-busy="true" aria-label="Đang tải NewJobDay">
       <header className="border-b border-line bg-surface">
         <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3">
           <Logo />
@@ -67,7 +67,7 @@ function Routes() {
       : path.startsWith('/jobs/') ? 'Chi tiết việc làm'
       : path.startsWith('/employer/') ? 'Ứng viên'
       : TITLES[path] ?? 'Ứng dụng';
-    document.title = `${label} — JobRadar`;
+    document.title = `${label} — NewJobDay`;
   }, [path, user?.needsConsent]);
   if (PUBLIC[path]) { const Page = PUBLIC[path]; return <Page />; }
   if (loading) return <AppShellSkeleton />;

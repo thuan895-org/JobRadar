@@ -29,7 +29,7 @@ export function checkoutInfo(user) {
   const mode = billingMode();
   const code = `JR${user.id.replace(/-/g, '').slice(0, 8).toUpperCase()}`;
   const bank = mode === 'mock'
-    ? { name: 'Ngân hàng mẫu (chế độ thử nghiệm)', account: '0000 0000 0000', holder: 'JOBRADAR TEST' }
+    ? { name: 'Ngân hàng mẫu (chế độ thử nghiệm)', account: '0000 0000 0000', holder: 'NEWJOBDAY TEST' }
     : { name: process.env.BANK_NAME || '', account: process.env.BANK_ACCOUNT || '', holder: process.env.BANK_HOLDER || '' };
   const bin = (process.env.BANK_BIN || '').trim();
   const accountNo = bank.account.replace(/\s+/g, '');

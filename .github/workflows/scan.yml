@@ -1,4 +1,4 @@
-# Independent JobRadar Scanner (PA2): runs scraping, Gemini AI scoring and
+# Independent NewJobDay Scanner (PA2): runs scraping, Gemini AI scoring and
 # Telegram notifications outside the web API server so visitor requests never
 # compete with background scans.
 #
@@ -9,7 +9,7 @@
 #             CLIENT_URL, SITE_URL, LEGACY_AI_SCORE, CHANNEL_DIGEST_HOUR
 #
 # Once active, set DISABLE_IN_PROCESS_SCAN=1 on the web API server.
-name: JobRadar Scanner
+name: NewJobDay Scanner
 
 on:
   schedule:
@@ -17,7 +17,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: jobradar-scanner
+  group: newjobday-scanner
   cancel-in-progress: false
 
 jobs:
@@ -48,7 +48,7 @@ jobs:
 
       - name: Install server production dependencies
         if: steps.check.outputs.ready == 'true'
-        run: npm ci --omit=dev --workspace @jobradar/server
+        run: npm ci --omit=dev --workspace @newjobday/server
 
       - name: Fetch sources, score with Gemini and notify Telegram
         if: steps.check.outputs.ready == 'true'

@@ -42,30 +42,30 @@ check('applyCors ignores unwhitelisted origin on GET', handledDefault === false 
 // checkSameOrigin blocks cross-origin POST when ALLOWED_ORIGINS is unset
 let blocked = false;
 try {
-  http.checkSameOrigin({ method: 'POST', headers: { host: 'api.jobradar.vn', origin: 'https://app.jobradar.vn', 'sec-fetch-site': 'same-site' } });
+  http.checkSameOrigin({ method: 'POST', headers: { host: 'api.newjobday.com', origin: 'https://app.newjobday.com', 'sec-fetch-site': 'same-site' } });
 } catch (err) {
   blocked = err.status === 403;
 }
 check('checkSameOrigin blocks subdomain POST when ALLOWED_ORIGINS is empty', blocked);
 
 // cookie() omits Domain by default
-const cDefault = http.cookie({ headers: { 'x-forwarded-proto': 'https' } }, 'jr_user', 'tok1', 3600);
+const cDefault = http.cookie({ headers: { 'x-forwarded-proto': 'https' } }, 'njd_user', 'tok1', 3600);
 check('cookie() omits Domain when COOKIE_DOMAIN is unset', !/Domain=/i.test(cDefault) && /HttpOnly/.test(cDefault) && /SameSite=Lax/.test(cDefault) && /Secure/.test(cDefault), cDefault);
 
 // ---- 2. Decoupled mode (ALLOWED_ORIGINS + COOKIE_DOMAIN set) ----
-process.env.ALLOWED_ORIGINS = 'https://app.jobradar.vn, https://admin.jobradar.vn, *, not-a-url';
-process.env.COOKIE_DOMAIN = '.jobradar.vn';
+process.env.ALLOWED_ORIGINS = 'https://app.newjobday.com, https://admin.newjobday.com, *, not-a-url';
+process.env.COOKIE_DOMAIN = '.newjobday.com';
 
 const origins = http.allowedOrigins();
 check('allowedOrigins() parses valid origins and ignores wildcard/invalid entries',
-  origins.size === 2 && origins.has('https://app.jobradar.vn') && origins.has('https://admin.jobradar.vn') && !origins.has('*'));
+  origins.size === 2 && origins.has('https://app.newjobday.com') && origins.has('https://admin.newjobday.com') && !origins.has('*'));
 
 // GET from whitelisted origin gets exact ACAO + credentials + Vary: Origin
 const rAllowed = mockRes();
-const handledGet = http.applyCors({ method: 'GET', headers: { origin: 'https://app.jobradar.vn' } }, rAllowed);
+const handledGet = http.applyCors({ method: 'GET', headers: { origin: 'https://app.newjobday.com' } }, rAllowed);
 check('applyCors sets exact ACAO, ACAC and Vary: Origin for whitelisted GET',
   handledGet === false
-  && rAllowed.header('access-control-allow-origin') === 'https://app.jobradar.vn'
+  && rAllowed.header('access-control-allow-origin') === 'https://app.newjobday.com'
   && rAllowed.header('access-control-allow-credentials') === 'true'
   && String(rAllowed.header('vary') ?? '').includes('Origin'));
 
@@ -78,11 +78,11 @@ check('send() with gzip preserves both Accept-Encoding and Origin in Vary',
 
 // OPTIONS preflight for whitelisted origin returns 204 with CV upload headers allowed
 const rPre = mockRes();
-const handledPre = http.applyCors({ method: 'OPTIONS', headers: { origin: 'https://app.jobradar.vn' } }, rPre);
+const handledPre = http.applyCors({ method: 'OPTIONS', headers: { origin: 'https://app.newjobday.com' } }, rPre);
 check('applyCors handles OPTIONS preflight with 204 and allows X-File-Name & X-AI-Consent',
   handledPre === true
   && rPre.status === 204
-  && rPre.header('access-control-allow-origin') === 'https://app.jobradar.vn'
+  && rPre.header('access-control-allow-origin') === 'https://app.newjobday.com'
   && /X-File-Name/i.test(String(rPre.header('access-control-allow-headers') ?? ''))
   && /X-AI-Consent/i.test(String(rPre.header('access-control-allow-headers') ?? '')));
 
@@ -95,7 +95,7 @@ check('applyCors denies ACAO on OPTIONS preflight from unwhitelisted origin',
 // checkSameOrigin allows whitelisted origin POST (same-site) and blocks unwhitelisted origin POST
 let allowedOk = true;
 try {
-  http.checkSameOrigin({ method: 'POST', headers: { host: 'api.jobradar.vn', origin: 'https://app.jobradar.vn', 'sec-fetch-site': 'same-site' } });
+  http.checkSameOrigin({ method: 'POST', headers: { host: 'api.newjobday.com', origin: 'https://app.newjobday.com', 'sec-fetch-site': 'same-site' } });
 } catch {
   allowedOk = false;
 }
@@ -103,7 +103,7 @@ check('checkSameOrigin permits POST from explicitly whitelisted origin', allowed
 
 let evilBlocked = false;
 try {
-  http.checkSameOrigin({ method: 'POST', headers: { host: 'api.jobradar.vn', origin: 'https://evil.jobradar.vn', 'sec-fetch-site': 'same-site' } });
+  http.checkSameOrigin({ method: 'POST', headers: { host: 'api.newjobday.com', origin: 'https://evil.newjobday.com', 'sec-fetch-site': 'same-site' } });
 } catch (err) {
   evilBlocked = err.status === 403;
 }
@@ -111,23 +111,23 @@ check('checkSameOrigin still blocks POST from unwhitelisted sibling subdomain', 
 
 let crossNoOriginBlocked = false;
 try {
-  http.checkSameOrigin({ method: 'POST', headers: { host: 'api.jobradar.vn', 'sec-fetch-site': 'cross-site' } });
+  http.checkSameOrigin({ method: 'POST', headers: { host: 'api.newjobday.com', 'sec-fetch-site': 'cross-site' } });
 } catch (err) {
   crossNoOriginBlocked = err.status === 403;
 }
 check('checkSameOrigin blocks cross-site POST without Origin header', crossNoOriginBlocked);
 
-// cookie() includes Domain=.jobradar.vn when COOKIE_DOMAIN is valid
-const cDomain = http.cookie({ headers: { 'x-forwarded-proto': 'https' } }, 'jr_user', 'tok2', 3600);
-check('cookie() adds Domain=.jobradar.vn when COOKIE_DOMAIN is set', /; Domain=\.jobradar\.vn;/i.test(cDomain), cDomain);
+// cookie() includes Domain=.newjobday.com when COOKIE_DOMAIN is valid
+const cDomain = http.cookie({ headers: { 'x-forwarded-proto': 'https' } }, 'njd_user', 'tok2', 3600);
+check('cookie() adds Domain=.newjobday.com when COOKIE_DOMAIN is set', /; Domain=\.newjobday\.com;/i.test(cDomain), cDomain);
 
 // cookie() rejects malformed/unsafe COOKIE_DOMAIN values (CRLF or localhost)
 process.env.COOKIE_DOMAIN = 'bad.domain\r\nX-Injected: 1';
-const cUnsafe = http.cookie({ headers: { 'x-forwarded-proto': 'https' } }, 'jr_user', 'tok3', 3600);
+const cUnsafe = http.cookie({ headers: { 'x-forwarded-proto': 'https' } }, 'njd_user', 'tok3', 3600);
 check('cookie() ignores malformed COOKIE_DOMAIN containing CRLF', !/Domain=/i.test(cUnsafe) && !/\r|\n/.test(cUnsafe));
 
 process.env.COOKIE_DOMAIN = 'localhost';
-const cLocal = http.cookie({ headers: {} }, 'jr_user', 'tok4', 3600);
+const cLocal = http.cookie({ headers: {} }, 'njd_user', 'tok4', 3600);
 check('cookie() ignores single-label COOKIE_DOMAIN like localhost', !/Domain=/i.test(cLocal));
 
 // Cleanup env
@@ -141,26 +141,26 @@ delete process.env.SITE_URL;
 delete process.env.ADMIN_URL;
 
 check('clientBaseOf defaults to <apiUrl>/app when CLIENT_URL is unset',
-  typeof util.clientBaseOf === 'function' && util.clientBaseOf('https://jobradar.onrender.com/') === 'https://jobradar.onrender.com/app');
+  typeof util.clientBaseOf === 'function' && util.clientBaseOf('https://newjobday.onrender.com/') === 'https://newjobday.onrender.com/app');
 check('clientHref defaults to relative /app/... when CLIENT_URL is unset',
   typeof util.clientHref === 'function' && util.clientHref('/signup') === '/app/signup' && util.clientHref('/') === '/app/');
 check('siteUrlOf defaults to apiUrl when SITE_URL is unset',
-  typeof util.siteUrlOf === 'function' && util.siteUrlOf('https://jobradar.onrender.com/') === 'https://jobradar.onrender.com');
+  typeof util.siteUrlOf === 'function' && util.siteUrlOf('https://newjobday.onrender.com/') === 'https://newjobday.onrender.com');
 check('adminUrl defaults to empty string when ADMIN_URL is unset',
   typeof util.adminUrl === 'function' && util.adminUrl() === '');
 
-process.env.CLIENT_URL = 'https://app.jobradar.vn/';
-process.env.SITE_URL = 'https://jobradar.vn/';
-process.env.ADMIN_URL = 'https://admin.jobradar.vn/';
+process.env.CLIENT_URL = 'https://app.newjobday.com/';
+process.env.SITE_URL = 'https://newjobday.com/';
+process.env.ADMIN_URL = 'https://admin.newjobday.com/';
 
 check('clientBaseOf returns CLIENT_URL without trailing slash when set',
-  util.clientBaseOf('https://api.jobradar.vn') === 'https://app.jobradar.vn');
+  util.clientBaseOf('https://api.newjobday.com') === 'https://app.newjobday.com');
 check('clientHref returns absolute CLIENT_URL link when set',
-  util.clientHref('/signup') === 'https://app.jobradar.vn/signup' && util.clientHref('/') === 'https://app.jobradar.vn/');
+  util.clientHref('/signup') === 'https://app.newjobday.com/signup' && util.clientHref('/') === 'https://app.newjobday.com/');
 check('siteUrlOf returns SITE_URL when set',
-  util.siteUrlOf('https://api.jobradar.vn') === 'https://jobradar.vn');
+  util.siteUrlOf('https://api.newjobday.com') === 'https://newjobday.com');
 check('adminUrl returns ADMIN_URL without trailing slash when set',
-  util.adminUrl() === 'https://admin.jobradar.vn');
+  util.adminUrl() === 'https://admin.newjobday.com');
 
 delete process.env.CLIENT_URL;
 delete process.env.SITE_URL;

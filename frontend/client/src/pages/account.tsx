@@ -1,5 +1,5 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
-import { Alert, Button, Card, Field, Toggle, api, apiUrl, useToast, type User } from '@jobradar/shared';
+import { Alert, Button, Card, Field, Toggle, api, apiUrl, useToast, type User } from '@newjobday/shared';
 import { AppLayout } from '../layouts';
 import { navigate } from '../router';
 import { useSession } from '../session';

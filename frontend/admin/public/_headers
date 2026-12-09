@@ -1,4 +1,4 @@
-# Cloudflare Pages security & caching headers for JobRadar Admin SPA
+# Cloudflare Pages security & caching headers for NewJobDay Admin SPA
 /*
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY

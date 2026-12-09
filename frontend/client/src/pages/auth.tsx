@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Alert, Button, Field, GoogleIcon, api, apiUrl, type User } from '@jobradar/shared';
+import { Alert, Button, Field, GoogleIcon, api, apiUrl, type User } from '@newjobday/shared';
 import { AuthLayout } from '../layouts';
 import { Link, navigate, safeNext, useRoute } from '../router';
 import { useSession } from '../session';
@@ -190,7 +190,7 @@ export function Verify() {
       {state === 'error' && <Alert kind="error">{message}</Alert>}
       {state !== 'working' && (
         <Link to={user ? '/' : '/login'} className="mt-6 block text-center text-sm font-semibold text-brand hover:underline">
-          {user ? 'Vào JobRadar' : 'Đăng nhập'}
+          {user ? 'Vào NewJobDay' : 'Đăng nhập'}
         </Link>
       )}
     </AuthLayout>
@@ -203,7 +203,7 @@ export function Consent() {
   const [accept, setAccept] = useState(false);
   const { busy, error, run } = useSubmit();
   return (
-    <AuthLayout title="Một bước nữa" subtitle="Trước khi dùng JobRadar, vui lòng đọc và đồng ý với điều khoản của chúng tôi.">
+    <AuthLayout title="Một bước nữa" subtitle="Trước khi dùng NewJobDay, vui lòng đọc và đồng ý với điều khoản của chúng tôi.">
       <form className="space-y-5" onSubmit={(e) => run(e, async () => {
         setUser((await api<{ user: User }>('/api/auth/consent', { body: { accept: true } })).user);
         const p = await api<{ profile: { skills?: unknown[] } }>('/api/profile').catch(() => null);

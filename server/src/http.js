@@ -76,7 +76,7 @@ export function getCookie(req, name) {
 
 const VALID_COOKIE_DOMAIN = /^\.?[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/i;
 
-/** Returns a validated COOKIE_DOMAIN (e.g. ".jobradar.vn") or "" when unset/invalid. */
+/** Returns a validated COOKIE_DOMAIN (e.g. ".newjobday.com") or "" when unset/invalid. */
 export function cookieDomain() {
   const raw = String(process.env.COOKIE_DOMAIN ?? '').trim();
   if (!raw || raw.length > 253 || !VALID_COOKIE_DOMAIN.test(raw)) return '';

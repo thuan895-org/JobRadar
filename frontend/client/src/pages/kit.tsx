@@ -1,7 +1,7 @@
 // The "apply kit": everything the AI drafted for one job, each part with a Copy button.
-// The user reads, edits and sends it themselves; JobRadar never applies on their behalf.
+// The user reads, edits and sends it themselves; NewJobDay never applies on their behalf.
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { Alert, Button, Spinner, api } from '@jobradar/shared';
+import { Alert, Button, Spinner, api } from '@newjobday/shared';
 
 export type Kit = {
   language?: string;

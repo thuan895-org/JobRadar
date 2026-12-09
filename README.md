@@ -1,4 +1,4 @@
-# JobRadar
+# NewJobDay ("New job đây!")
 
 Tự động gom job remote / freelance từ các nguồn **có API công khai**, chấm điểm theo kỹ năng của bạn, hiển thị trên trang web `http://localhost:4321` và báo job mới qua Telegram.
 
@@ -52,14 +52,14 @@ Mỗi tài khoản có **hồ sơ riêng** (kỹ năng chọn từ danh mục ho
 
 **Tuyển dụng (Phase 2):**
 - Ai cũng đăng tin được ở `/app/employer` (tạm miễn phí, tối đa 5 tin chờ duyệt hoặc đang mở). Tin cần **admin duyệt** trong `/admin/` → Tin tuyển dụng (duyệt, hoặc từ chối kèm lý do để người đăng sửa). Sửa tin đã duyệt thì tin quay về chờ duyệt.
-- Tin đã duyệt trở thành một job bình thường (nguồn "JobRadar", huy hiệu ✓ Đã xác minh): có trong danh sách job, Telegram và channel, được chấm theo hồ sơ từng người, có trang công khai `/viec-lam/<id>` với dữ liệu JobPosting cho Google for Jobs và có trong sitemap. Tin tự đóng sau 30 ngày.
+- Tin đã duyệt trở thành một job bình thường (nguồn "NewJobDay", huy hiệu ✓ Đã xác minh): có trong danh sách job, Telegram và channel, được chấm theo hồ sơ từng người, có trang công khai `/viec-lam/<id>` với dữ liệu JobPosting cho Google for Jobs và có trong sitemap. Tin tự đóng sau 30 ngày.
 - Ứng viên ứng tuyển trong app (lời nhắn, hồ sơ, CV nếu chọn) sau khi tích đồng ý chia sẻ với nhà tuyển dụng đó; hoặc qua link ngoài nếu nhà tuyển dụng chọn vậy. Mỗi người tối đa 20 đơn/ngày. Nhà tuyển dụng nhận email (nếu bật Resend), xem ứng viên, tải CV, đánh dấu vào vòng sau / không phù hợp; ứng viên thấy trạng thái ở "Đơn đã gửi".
 - Điều khoản cấm nhà tuyển dụng thu phí ứng viên. Chính sách quyền riêng tư có thêm phần chia sẻ hồ sơ khi ứng tuyển, nên người dùng được hỏi đồng ý lại.
 
 **Trang công khai, blog và quảng cáo:**
 - `/` là landing page (render ở server để Google đọc được). Trang một người dùng cũ chuyển sang **`/classic`**, vẫn đăng nhập bằng `APP_PASSWORD`.
 - Blog: viết trong `/admin/` → Blog (Markdown, có xem trước, nháp/đăng, đường dẫn tự tạo từ tiêu đề). Bài đăng ở `/blog/<đường-dẫn>`, có trong `/sitemap.xml`. `robots.txt` chặn `/app/`, `/admin/`, `/api/`. Nội dung bài luôn được escape: không chèn được HTML hay script.
-- Quảng cáo: ô trên landing, blog, trong bài, và trong danh sách job của gói Free (cứ 8 job một ô). Gói Pro không có quảng cáo. Chưa đặt `ADSENSE_CLIENT` thì các ô hiện giới thiệu của JobRadar (gói Pro, channel). Có `ADSENSE_CLIENT` thì người xem thấy banner hỏi ý; script của Google **chỉ tải sau khi họ bấm Đồng ý**. `/ads.txt` được tạo tự động. Chính sách quyền riêng tư đã có mục quảng cáo, nên mọi người dùng được hỏi đồng ý lại điều khoản một lần.
+- Quảng cáo: ô trên landing, blog, trong bài, và trong danh sách job của gói Free (cứ 8 job một ô). Gói Pro không có quảng cáo. Chưa đặt `ADSENSE_CLIENT` thì các ô hiện giới thiệu của NewJobDay (gói Pro, channel). Có `ADSENSE_CLIENT` thì người xem thấy banner hỏi ý; script của Google **chỉ tải sau khi họ bấm Đồng ý**. `/ads.txt` được tạo tự động. Chính sách quyền riêng tư đã có mục quảng cáo, nên mọi người dùng được hỏi đồng ý lại điều khoản một lần.
 
 **Tạo hồ sơ (onboarding):** sau khi đăng ký, người dùng chọn một trong hai cách: trả lời bảng hỏi (lĩnh vực và mức độ, số năm kinh nghiệm, tiếng Anh, hình thức làm việc, mức giá, từ khoá thêm/loại trừ, giới thiệu ngắn), hoặc tải CV dạng PDF (tối đa 2 MB). Với CV, người dùng phải tích đồng ý gửi CV cho Gemini; AI đọc CV và điền sẵn bảng hỏi để người dùng kiểm tra rồi mới lưu. Mỗi người phân tích CV tối đa 5 lần/ngày. CV được lưu trong database (hoặc tự động chuyển sang **Cloudflare R2 / S3** nếu đặt `R2_ENDPOINT`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` để tiết kiệm dung lượng Neon); người dùng tải về hoặc xoá được trong trang Hồ sơ.
 
@@ -97,7 +97,7 @@ Mỗi lần quét, bot gửi tối đa 10 job có điểm ≥ 25, đăng trong 4
 
 **Kiểm tra kết nối:** bấm **⚙️ Telegram → 📨 Gửi tin thử** trên trang. Bot gửi một tin xác nhận kèm job tốt nhất hiện có. Nếu cấu hình sai, trang báo rõ lỗi (token sai, chat id sai, bạn đã chặn bot…).
 
-**Bot trả lời `/start`** khi JobRadar chạy online (`PUBLIC_URL` bắt đầu bằng `https://`): lúc khởi động, server tự đăng ký webhook với Telegram. Nhắn `/start` từ chat đã cấu hình, bot xác nhận đã kết nối; từ chat khác, bot trả lời chat id của chat đó. Khi đã có webhook, `npm run telegram:chatid` không đọc được tin nhắn nữa: thay vào đó, nhắn `/start` để lấy chat id. Chạy trên máy (không có https) thì bot không trả lời, nhưng vẫn gửi job bình thường.
+**Bot trả lời `/start`** khi NewJobDay chạy online (`PUBLIC_URL` bắt đầu bằng `https://`): lúc khởi động, server tự đăng ký webhook với Telegram. Nhắn `/start` từ chat đã cấu hình, bot xác nhận đã kết nối; từ chat khác, bot trả lời chat id của chat đó. Khi đã có webhook, `npm run telegram:chatid` không đọc được tin nhắn nữa: thay vào đó, nhắn `/start` để lấy chat id. Chạy trên máy (không có https) thì bot không trả lời, nhưng vẫn gửi job bình thường.
 
 `.env` chứa token: đừng commit hay gửi file này cho ai.
 
@@ -126,9 +126,9 @@ AI làm gì:
 | Jobicy | Remote | 50 job mới nhất + 50 job khu vực APAC |
 | We Work Remotely | Remote | RSS chính thức |
 
-Các nguồn này yêu cầu dẫn link về trang gốc; JobRadar luôn làm vậy.
+Các nguồn này yêu cầu dẫn link về trang gốc; NewJobDay luôn làm vậy.
 
-**Không có:** ITviec, TopCV, vLance chặn truy cập tự động bằng Cloudflare; TopDev cấm robot dùng API (`api.topdev.vn/robots.txt`) và chặn request không phải trình duyệt. JobRadar không vượt qua các cơ chế chống bot này — hãy bật thông báo email ngay trên các trang đó.
+**Không có:** ITviec, TopCV, vLance chặn truy cập tự động bằng Cloudflare; TopDev cấm robot dùng API (`api.topdev.vn/robots.txt`) và chặn request không phải trình duyệt. NewJobDay không vượt qua các cơ chế chống bot này — hãy bật thông báo email ngay trên các trang đó.
 
 **Upwork không có trong danh sách** vì Upwork đã tắt RSS (08/2024) và điều khoản cấm cào trang hoặc theo dõi liên tục. Với Upwork, dùng *Saved search* + thông báo email trên chính Upwork.
 
@@ -155,7 +155,7 @@ Server trên Render bản miễn phí sẽ **ngủ** sau khoảng 15 phút khôn
 | `APP_PASSWORD` | mật khẩu vào trang, ít nhất 8 ký tự (bắt buộc, thiếu thì server không chạy) |
 | `SESSION_SECRET` | chuỗi ngẫu nhiên dài (tuỳ chọn) |
 | `CRON_SECRET` | chuỗi ngẫu nhiên dài, dùng cho cron job |
-| `PUBLIC_URL` | địa chỉ Render cấp, ví dụ `https://jobradar.onrender.com` |
+| `PUBLIC_URL` | địa chỉ backend, ví dụ `https://api.newjobday.com` |
 | `GEMINI_API_KEY`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | như khi chạy trên máy (tuỳ chọn) |
 
 4. Phần **Secret Files**, thêm file tên `profile.md` với nội dung hồ sơ của bạn (file này không có trong git).
@@ -175,7 +175,7 @@ Lưu ý: số giờ chạy miễn phí của Render tính chung cho cả tài kh
 
 ### 4. Tách BE–FE trên domain riêng (Cloudflare Pages + R2 + Docker/Render + GitHub Actions Scanner)
 
-JobRadar hỗ trợ sẵn kiến trúc **PA2 Cloud-Agnostic** (tách `app.<domain>`, `admin.<domain>` lên Cloudflare Pages 0đ, `api.<domain>` thuần API bằng Node/Docker, CV trên Cloudflare R2, scanner tách riêng trong `.github/workflows/scan.yml`, và worker giữ ấm `infra/cf-keepalive/`). Xem hướng dẫn cấu hình đầy đủ tại [docs/INFRASTRUCTURE-PA2.md](docs/INFRASTRUCTURE-PA2.md).
+NewJobDay hỗ trợ sẵn kiến trúc **PA2 Cloud-Agnostic** (tách `app.newjobday.com`, `admin.newjobday.com` lên Cloudflare Pages 0đ, `api.newjobday.com` thuần API bằng Node/Docker, CV trên Cloudflare R2, scanner tách riêng trong `.github/workflows/scan.yml`, và worker giữ ấm `infra/cf-keepalive/`). Xem hướng dẫn cấu hình đầy đủ tại [docs/INFRASTRUCTURE-PA2.md](docs/INFRASTRUCTURE-PA2.md).
 
 ### Dọn dữ liệu
 

@@ -91,7 +91,7 @@ export function Logo({ suffix, className = '' }: { suffix?: string; className?: 
   return (
     <span className={`inline-flex items-center gap-2 text-lg font-bold tracking-tight ${className}`}>
       <span aria-hidden="true" className="grid size-8 place-items-center rounded-lg bg-brand text-base text-on-brand">📡</span>
-      JobRadar
+      NewJobDay
       {suffix && <span className="rounded-md bg-brand-soft px-2 py-0.5 text-xs font-semibold text-brand">{suffix}</span>}
     </span>
   );

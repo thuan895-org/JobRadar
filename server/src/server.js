@@ -36,9 +36,9 @@ if (PUBLIC && PASSWORD.length < 8) {
 }
 
 // ---- Login: one password, a signed cookie valid for 30 days ----
-const COOKIE = 'jr_session';
+const COOKIE = 'njd_session';
 const SESSION_DAYS = 30;
-const signKey = createHash('sha256').update(`jobradar-session:${process.env.SESSION_SECRET || PASSWORD}`).digest();
+const signKey = createHash('sha256').update(`newjobday-session:${process.env.SESSION_SECRET || PASSWORD}`).digest();
 const sign = (s) => createHmac('sha256', signKey).update(s).digest('base64url');
 const sameText = (a, b) => {
   const ha = createHash('sha256').update(String(a)).digest();
@@ -68,13 +68,13 @@ function sessionCookie(req, value, maxAgeSeconds) {
 const failures = new Map(); // ip -> { n, until }
 
 const loginPage = (error = '') => `<!doctype html><html lang="vi"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1"><title>JobRadar</title>
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>NewJobDay</title>
 <style>body{font-family:system-ui,sans-serif;background:#f4f5f7;display:grid;place-items:center;min-height:100vh;margin:0}
 form{background:#fff;padding:28px;border-radius:12px;box-shadow:0 2px 12px #0001;width:min(320px,90vw)}
 h1{margin:0 0 16px;font-size:20px}input,button{width:100%;box-sizing:border-box;padding:10px;font-size:16px;border-radius:8px}
 input{border:1px solid #ccd}button{margin-top:12px;border:0;background:#2563eb;color:#fff;cursor:pointer}
 p{color:#c00;margin:10px 0 0}@media(prefers-color-scheme:dark){body{background:#111}form{background:#1d1f24;color:#eee}input{background:#111;color:#eee;border-color:#444}}</style>
-</head><body><form method="post" action="/login"><h1>JobRadar</h1>
+</head><body><form method="post" action="/login"><h1>NewJobDay</h1>
 <input type="password" name="password" placeholder="Mật khẩu" autofocus required>
 <button>Đăng nhập</button>${error ? `<p>${error}</p>` : ''}</form></body></html>`;
 
@@ -272,7 +272,7 @@ const server = createServer(async (req, res) => {
       }
       const [best] = await listJobs({ status: 'new', regionOnly: true, sort: 'ai', limit: 1 });
       try {
-        await sendTelegram(['✅ <b>JobRadar đã kết nối</b>',
+        await sendTelegram(['✅ <b>NewJobDay đã kết nối</b>',
           'Đây là tin thử. Sau mỗi lượt quét, job mới phù hợp sẽ được gửi vào chat này.',
           best ? 'Job tốt nhất hiện có:' : 'Hiện chưa có job nào để gửi kèm.'].join('\n\n'));
         if (best) await sendTelegram(formatJob(best, appUrl(config)));
@@ -295,7 +295,7 @@ const server = createServer(async (req, res) => {
 
 await initDb();
 server.listen(PORT, HOST, () => {
-  console.log(`JobRadar: http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}${PUBLIC ? ' (public, login required)' : ''}`);
+  console.log(`NewJobDay: http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}${PUBLIC ? ' (public, login required)' : ''}`);
   console.log(`Login: ${PASSWORD ? 'on' : 'off (set APP_PASSWORD to turn it on)'}`);
   console.log(`Cron endpoint: ${CRON_SECRET ? 'on (/api/cron/scan)' : 'off (set CRON_SECRET to turn it on)'}`);
   console.log(`Telegram: ${telegramConfigured() ? 'on' : 'off (fill in .env to turn it on)'}`);

@@ -19,7 +19,7 @@ check('/ is the public landing page', r.status === 200 && r.type.startsWith('tex
 check('…with the job count and the pricing section', /\d+ job nhận người Việt trong 7 ngày qua/.test(r.data) && r.data.includes('id="gia"'));
 check('ads: a slot and the consent banner, but no Google script tag before consent', r.data.includes('class="ad"') && r.data.includes('id="consent"') && !/<script[^>]+googlesyndication/.test(r.data));
 r = await guest('GET', '/classic');
-check('the old page moved to /classic', r.status === 200 && r.data.includes('JobRadar'));
+check('the old page moved to /classic', r.status === 200 && r.data.includes('NewJobDay'));
 
 console.log('\n== Blog editor (admin) ==');
 await admin('POST', '/api/auth/signup', { name: 'Admin', email: 'admin@test.vn', password: 'admin password', acceptTerms: true });

@@ -71,9 +71,9 @@ check('payments list: 2 test payments and 1 admin grant', r.data.payments.filter
 
 console.log('\n== Telegram linking ==');
 r = await f('POST', '/api/me/telegram/link', {});
-check('a Pro user gets a t.me link with a one-time code', r.status === 200 && r.data.url.startsWith('https://t.me/JobRadarTestBot?start='), r.data.url);
+check('a Pro user gets a t.me link with a one-time code', r.status === 200 && r.data.url.startsWith('https://t.me/NewJobDayTestBot?start='), r.data.url);
 const code = new URL(r.data.url).searchParams.get('start');
-const secret = createHash('sha256').update('jobradar-telegram-webhook:mock-token').digest('hex');
+const secret = createHash('sha256').update('newjobday-telegram-webhook:mock-token').digest('hex');
 const hook = (chatId, text, type = 'private') => fetch(B + '/api/telegram/webhook', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Telegram-Bot-Api-Secret-Token': secret }, body: JSON.stringify({ update_id: 1, message: { chat: { id: chatId, type }, text } }) });
 await hook(777, `/start ${code}`, 'group');
 r = await f('GET', '/api/me/telegram');

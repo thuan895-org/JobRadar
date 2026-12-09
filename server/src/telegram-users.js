@@ -1,6 +1,6 @@
 // Telegram for app users: linking a chat to an account, personal alerts for
 // trial and Pro users (with their own quiet hours), and a daily digest in a
-// public channel for everyone (TELEGRAM_CHANNEL_ID, e.g. @jobradar_vn).
+// public channel for everyone (TELEGRAM_CHANNEL_ID, e.g. @newjobday_vn).
 import { q, getMeta, setMeta } from './db.js';
 import { createToken, useToken, findUserById, hasPro } from './accounts.js';
 import { getProfile, scoringConfig, scoreRow, CATALOG } from './profiles.js';
@@ -177,7 +177,7 @@ export async function channelDigest(config, appUrl, at = new Date()) {
     }
     if (groupLines.length) lines.push(header, ...groupLines, '');
   }
-  if (shown < picked.length) lines.push(`<i>…và còn ${picked.length - shown} job nữa trên JobRadar.</i>`, '');
+  if (shown < picked.length) lines.push(`<i>…và còn ${picked.length - shown} job nữa trên NewJobDay.</i>`, '');
   lines.push(footer);
   await sendTelegram(lines.join('\n'), channel);
   await setMeta('channelDigestDay', today);

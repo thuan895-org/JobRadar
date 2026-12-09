@@ -2,14 +2,14 @@
 // and optionally triggers /api/cron/scan once per hour if GitHub Actions scanner is off.
 //
 // Required Wrangler secret/var:
-//   API_URL  (e.g. https://api.yourdomain.com or https://jobradar-irur.onrender.com)
+//   API_URL  (e.g. https://api.newjobday.com)
 // Optional Wrangler secret/var:
 //   TRIGGER_SCAN_CRON ("1" to call /api/cron/scan at minute 00 each hour)
 //   CRON_SECRET       (must match CRON_SECRET on the API server)
 
 export default {
   async fetch() {
-    return new Response(JSON.stringify({ ok: true, service: 'jobradar-keepalive' }), {
+    return new Response(JSON.stringify({ ok: true, service: 'newjobday-keepalive' }), {
       headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
     });
   },
@@ -24,7 +24,7 @@ export default {
     const t0 = Date.now();
     try {
       const res = await fetch(`${base}/healthz`, {
-        headers: { 'User-Agent': 'JobRadar-KeepAlive/1.0' },
+        headers: { 'User-Agent': 'NewJobDay-KeepAlive/1.0' },
         signal: AbortSignal.timeout(25000),
       });
       console.log(`[keepalive] GET /healthz -> ${res.status} (${Date.now() - t0}ms)`);
@@ -40,7 +40,7 @@ export default {
           method: 'POST',
           headers: {
             Authorization: `Bearer ${env.CRON_SECRET}`,
-            'User-Agent': 'JobRadar-KeepAlive/1.0',
+            'User-Agent': 'NewJobDay-KeepAlive/1.0',
           },
           signal: AbortSignal.timeout(25000),
         });

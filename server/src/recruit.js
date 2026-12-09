@@ -1,7 +1,7 @@
-// Phase 2: employers post jobs on JobRadar, candidates apply inside JobRadar.
+// Phase 2: employers post jobs on NewJobDay, candidates apply inside NewJobDay.
 //
 // A post waits for an admin. Once approved it becomes an ordinary row in
-// `jobs` (source "JobRadar", flagged verified), so every feed, alert and the
+// `jobs` (source "NewJobDay", flagged verified), so every feed, alert and the
 // channel pick it up and score it per user. It closes after 30 days or when
 // the employer closes it; closed jobs leave every "new" list.
 //
@@ -23,7 +23,7 @@ const APPLIES_PER_DAY = 20;
 const KINDS = ['Freelance (trọn gói)', 'Freelance (theo giờ)', 'Part-time remote', 'Full-time remote'];
 const APP_STATUSES = ['sent', 'viewed', 'shortlisted', 'rejected'];
 const now = () => new Date().toISOString();
-const jobIdOf = (postId) => `jobradar:${postId}`;
+const jobIdOf = (postId) => `newjobday:${postId}`;
 
 // ---- Validation ----
 
@@ -80,13 +80,13 @@ export async function approvePost(id, appUrl) {
     if (!p || p.status !== 'pending') return null;
     const t = now();
     const expires = new Date(Date.now() + POST_DAYS * 864e5).toISOString();
-    const jobId = jobIdOf(p.id);
+    const jobId = p.job_id || jobIdOf(p.id);
     const budget = p.budget_text || (p.budget_min_usd || p.budget_max_usd ? `$${p.budget_min_usd ?? ''}${p.budget_max_usd ? `–$${p.budget_max_usd}` : '+'}` : '');
     await tx(`
       INSERT INTO jobs (id, source, title, company, url, description, tags, kind, location, budget_text, budget_min_usd, budget_max_usd,
         posted_at, score, matched, region_ok, status, first_seen, last_seen, notified, language, flag)
-      VALUES ($1, 'JobRadar', $2, $3, $4, $5, $6, $7, 'Remote · Vietnam', $8, $9, $10, $11, 0, '[]', TRUE, 'new', $11, $11, TRUE, 'vi', 'verified')
-      ON CONFLICT (id) DO UPDATE SET title = excluded.title, description = excluded.description, tags = excluded.tags, kind = excluded.kind,
+      VALUES ($1, 'NewJobDay', $2, $3, $4, $5, $6, $7, 'Remote · Vietnam', $8, $9, $10, $11, 0, '[]', TRUE, 'new', $11, $11, TRUE, 'vi', 'verified')
+      ON CONFLICT (id) DO UPDATE SET source = 'NewJobDay', title = excluded.title, description = excluded.description, tags = excluded.tags, kind = excluded.kind,
         budget_text = excluded.budget_text, budget_min_usd = excluded.budget_min_usd, budget_max_usd = excluded.budget_max_usd,
         posted_at = excluded.posted_at, first_seen = excluded.first_seen, last_seen = excluded.last_seen, flag = 'verified'
     `, [jobId, p.title, p.company, `${appUrl}/viec-lam/${p.id}`, p.description, JSON.stringify(p.skills ?? []), p.kind, budget, p.budget_min_usd, p.budget_max_usd, t]);

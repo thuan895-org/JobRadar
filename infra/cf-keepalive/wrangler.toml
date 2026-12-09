@@ -1,4 +1,4 @@
-name = "jobradar-keepalive"
+name = "newjobday-keepalive"
 main = "worker.js"
 compatibility_date = "2026-01-01"
 
@@ -6,8 +6,8 @@ compatibility_date = "2026-01-01"
 crons = ["*/10 * * * *"]
 
 [vars]
-# Replace with your API origin (e.g. https://api.yourdomain.com)
-API_URL = "https://jobradar-irur.onrender.com"
+# Replace with your API origin (e.g. https://api.newjobday.com)
+API_URL = "https://api.newjobday.com"
 # Set to "1" only if you are NOT using .github/workflows/scan.yml
 TRIGGER_SCAN_CRON = "0"
 

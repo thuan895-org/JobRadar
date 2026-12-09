@@ -19,8 +19,8 @@ import { renderMarkdown } from './markdown.js';
 import { listPostsForAdmin, approvePost, rejectPost, closePost } from './recruit.js';
 import { clientBaseOf, clientHref, siteUrlOf, adminUrl } from './util.js';
 
-const SESSION_COOKIE = 'jr_user';
-const OAUTH_COOKIE = 'jr_oauth';
+const SESSION_COOKIE = 'njd_user';
+const OAUTH_COOKIE = 'njd_oauth';
 const perIp = limiter(30, 15 * 60000); // sign up, log in, forgot password
 const perEmail = limiter(10, 15 * 60000); // wrong passwords for one account
 
@@ -312,7 +312,7 @@ async function route(req, res, url, path, ctx) {
   if (method === 'GET' && path === '/api/me/export') {
     const user = await requireUser(req, { consent: false });
     const data = await exportUserData(user);
-    return send(res, 200, data, 'application/json; charset=utf-8', { 'Content-Disposition': 'attachment; filename="jobradar-du-lieu-cua-toi.json"' });
+    return send(res, 200, data, 'application/json; charset=utf-8', { 'Content-Disposition': 'attachment; filename="newjobday-du-lieu-cua-toi.json"' });
   }
 
   if (method === 'POST' && path === '/api/me/delete') {

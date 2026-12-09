@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Alert, Card, ConfirmDialog, ErrorBoundary, Logo, SkipLink, Spinner, ThemeToggle, ToastProvider, api, ApiError, clientAppUrl, daysLeft, useToast, type User } from '@jobradar/shared';
+import { Alert, Card, ConfirmDialog, ErrorBoundary, Logo, SkipLink, Spinner, ThemeToggle, ToastProvider, api, ApiError, clientAppUrl, daysLeft, useToast, type User } from '@newjobday/shared';
 import { AiUsage, Blog, JobPosts, Payments, Reports, Sources } from './sections';
 
 const PLAN = { trial: 'Dùng thử', pro: 'Pro', free: 'Free' } as const;
@@ -157,7 +157,7 @@ function AdminApp() {
   if (state === 'loading') return <div className="grid min-h-screen place-items-center text-brand"><Spinner /></div>;
   if (state !== 'ok') return <Gate state={state} />;
   const current = SECTIONS.find((s) => s.id === section)!;
-  useEffect(() => { document.title = `${current.label} — JobRadar Admin`; }, [current.label]);
+  useEffect(() => { document.title = `${current.label} — NewJobDay Admin`; }, [current.label]);
   const pickSection = (id: string) => {
     setSection(id);
     if (window.location.hash !== `#${id}`) window.location.hash = id;

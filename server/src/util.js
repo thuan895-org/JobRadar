@@ -18,7 +18,7 @@ export function loadEnv() {
   }
 }
 
-const UA = 'JobRadar/1.0 (personal job alerts; links back to every source)';
+const UA = 'NewJobDay/1.0 (personal job alerts; links back to every source)';
 
 export async function getJson(url) {
   const res = await fetch(url, { headers: { 'User-Agent': UA, Accept: 'application/json' }, signal: AbortSignal.timeout(25000) });
@@ -92,7 +92,7 @@ export function siteUrlOf(apiUrl) {
   return trimSlash(process.env.SITE_URL) || trimSlash(apiUrl);
 }
 
-/** Optional Admin SPA origin when decoupled onto its own subdomain (e.g. https://admin.jobradar.vn). */
+/** Optional Admin SPA origin when decoupled onto its own subdomain (e.g. https://admin.newjobday.com). */
 export function adminUrl() {
   return trimSlash(process.env.ADMIN_URL);
 }

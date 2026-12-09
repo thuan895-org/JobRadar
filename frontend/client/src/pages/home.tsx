@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Alert, Button, Card, api } from '@jobradar/shared';
+import { Alert, Button, Card, api } from '@newjobday/shared';
 import { AppLayout } from '../layouts';
 import { useSession } from '../session';
 
@@ -37,7 +37,7 @@ export function Home() {
         </div>
         <div className="grid gap-4 md:grid-cols-3">
           {[
-            ['1', 'Tạo hồ sơ', 'Trả lời vài câu hỏi hoặc tải CV lên để JobRadar hiểu bạn làm được gì.', 'Sắp có'],
+            ['1', 'Tạo hồ sơ', 'Trả lời vài câu hỏi hoặc tải CV lên để NewJobDay hiểu bạn làm được gì.', 'Sắp có'],
             ['2', 'Job dành riêng cho bạn', 'Danh sách job nhận người ở Việt Nam, xếp theo mức phù hợp với hồ sơ của bạn.', 'Sắp có'],
             ['3', 'Thông báo Telegram', 'Nhận job mới phù hợp ngay trên điện thoại, kèm bản tin đầu ngày.', 'Sắp có'],
           ].map(([n, title, text, tag]) => (

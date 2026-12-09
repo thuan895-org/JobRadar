@@ -1,6 +1,6 @@
 // Lightweight per-user Stale-While-Revalidate cache for the default "Mới" feed.
 // Gives returning users an instant 0ms paint while fresh jobs load in the background.
-const PREFIX = 'jr_feed_cache_v1:';
+const PREFIX = 'njd_feed_cache_v1:';
 const MAX_AGE_MS = 24 * 3600 * 1000;
 const MAX_ITEMS = 30;
 

@@ -151,7 +151,7 @@ test('client, admin and SSR public pages include skip links and #main-content la
     assert.match(src, /id="main-content"/, `${name} missing #main-content landmark`);
   }
   assert.match(pub, /class="skip-link" href="#main-content"/, 'public-pages.js missing skip link');
-  assert.match(pub, /<h1 class="sec">Blog JobRadar<\/h1>/, 'blog index should use h1 heading');
+  assert.match(pub, /<h1 class="sec">Blog NewJobDay<\/h1>/, 'blog index should use h1 heading');
 });
 
 test('built client and admin dist bundles exist with Vietnamese html lang', () => {
@@ -192,8 +192,8 @@ test('feed-cache compacts to 30 jobs, isolates users, expires after 24h and clea
 
 test('joinUrl / apiUrl / siteUrl / clientAppUrl support both monolith and decoupled PA2 origins', () => {
   assert.equal(joinUrl('', '/api/feed'), '/api/feed');
-  assert.equal(joinUrl('https://api.jobradar.vn/', '/api/feed'), 'https://api.jobradar.vn/api/feed');
-  assert.equal(joinUrl('https://api.jobradar.vn', 'healthz'), 'https://api.jobradar.vn/healthz');
+  assert.equal(joinUrl('https://api.newjobday.com/', '/api/feed'), 'https://api.newjobday.com/api/feed');
+  assert.equal(joinUrl('https://api.newjobday.com', 'healthz'), 'https://api.newjobday.com/healthz');
   assert.equal(apiUrl('/api/auth/google/start'), '/api/auth/google/start');
   assert.equal(siteUrl('/blog/hello'), '/blog/hello');
   assert.equal(clientAppUrl('/login'), '/app/login');

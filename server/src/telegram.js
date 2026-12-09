@@ -65,7 +65,7 @@ export function formatDigest(jobs, appUrl, max = 20) {
 
 /** Telegram sends this back in a header on every webhook call; derived from the token, so no extra setting. */
 export function webhookSecret() {
-  return createHash('sha256').update(`jobradar-telegram-webhook:${process.env.TELEGRAM_BOT_TOKEN ?? ''}`).digest('hex');
+  return createHash('sha256').update(`newjobday-telegram-webhook:${process.env.TELEGRAM_BOT_TOKEN ?? ''}`).digest('hex');
 }
 
 /** Points the bot at /api/telegram/webhook. Telegram only accepts https, so local runs skip it. */
@@ -107,19 +107,19 @@ export async function handleUpdate(update, appUrl, linkAccount = async () => nul
   if (command === '/start' && payload) {
     const email = msg.chat.type === 'private' ? await linkAccount(payload, chatId) : null;
     await sendTelegram(email
-      ? `✅ <b>Đã liên kết với tài khoản ${esc(email)}.</b>\n\nTừ giờ JobRadar sẽ gửi vào đây những job mới hợp với hồ sơ của bạn. Đổi giờ nghỉ hoặc huỷ liên kết trong mục Telegram của ứng dụng: ${esc(clientBaseOf(appUrl))}/telegram`
-      : '⚠️ Liên kết không hợp lệ hoặc đã hết hạn (hiệu lực 15 phút). Mở lại mục Telegram trong ứng dụng JobRadar và bấm "Liên kết Telegram".', chatId);
+      ? `✅ <b>Đã liên kết với tài khoản ${esc(email)}.</b>\n\nTừ giờ NewJobDay sẽ gửi vào đây những job mới hợp với hồ sơ của bạn. Đổi giờ nghỉ hoặc huỷ liên kết trong mục Telegram của ứng dụng: ${esc(clientBaseOf(appUrl))}/telegram`
+      : '⚠️ Liên kết không hợp lệ hoặc đã hết hạn (hiệu lực 15 phút). Mở lại mục Telegram trong ứng dụng NewJobDay và bấm "Liên kết Telegram".', chatId);
     return;
   }
   const isOwner = chatId === String(process.env.TELEGRAM_CHAT_ID ?? '');
   if (['/start', '/id', '/help'].includes(command)) {
     const text = isOwner
-      ? ['👋 <b>JobRadar đã kết nối với chat này.</b>',
+      ? ['👋 <b>NewJobDay đã kết nối với chat này.</b>',
           'Sau mỗi lượt quét, bot sẽ gửi vào đây những job mới phù hợp với bạn. Không có job mới phù hợp thì bot im lặng.',
           `Xem tất cả job: ${esc(appUrl)}`].join('\n\n')
       : ['👋 Chào bạn!',
           `Chat id của bạn là: <code>${esc(chatId)}</code>`,
-          `Để nhận job ở chat này, đặt <code>TELEGRAM_CHAT_ID=${esc(chatId)}</code> trong file .env (hoặc phần Environment trên Render) rồi khởi động lại JobRadar.`].join('\n\n');
+          `Để nhận job ở chat này, đặt <code>TELEGRAM_CHAT_ID=${esc(chatId)}</code> trong file .env (hoặc phần Environment trên Render) rồi khởi động lại NewJobDay.`].join('\n\n');
     await sendTelegram(text, chatId);
   } else if (isOwner) {
     await sendTelegram('Bot này chỉ gửi thông báo job. Gõ /start để kiểm tra kết nối.', chatId);
@@ -143,6 +143,6 @@ export function formatJob(job, appUrl) {
   if (job.ai_flags?.length) lines.push(`⚠️ ${esc(job.ai_flags.join('; '))}`);
   const snippet = (job.description || '').replace(/\s+/g, ' ').slice(0, 220);
   if (snippet) lines.push(`<i>${esc(snippet)}…</i>`);
-  lines.push(`<a href="${esc(job.url)}">Mở job</a> · <a href="${esc(appUrl)}">JobRadar</a>`);
+  lines.push(`<a href="${esc(job.url)}">Mở job</a> · <a href="${esc(appUrl)}">NewJobDay</a>`);
   return lines.join('\n');
 }

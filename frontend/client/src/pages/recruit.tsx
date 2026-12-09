@@ -1,13 +1,13 @@
 // Phase 2 pages: post a job, my posts and their applicants (employer side);
 // a posted job's detail and the apply form, and my applications (candidate side).
 import { useEffect, useState } from 'react';
-import { Alert, Button, Card, ConfirmDialog, Field, Pills, Spinner, TagInput, TextArea, api, apiUrl } from '@jobradar/shared';
+import { Alert, Button, Card, ConfirmDialog, Field, Pills, Spinner, TagInput, TextArea, api, apiUrl } from '@newjobday/shared';
 import { AppLayout } from '../layouts';
 import { Link, navigate } from '../router';
 import { ReportDialog } from './report';
 
 type Post = {
-  id: string; title: string; company: string; companyUrl: string; description: string; skills: string[]; kind: string;
+  id: string; jobId?: string | null; title: string; company: string; companyUrl: string; description: string; skills: string[]; kind: string;
   budgetText: string; budgetMinUsd: number | null; budgetMaxUsd: number | null; applyMode: 'in_app' | 'url'; applyUrl: string | null;
   status: 'pending' | 'approved' | 'rejected' | 'closed'; createdAt: string; approvedAt: string | null; expiresAt: string | null;
   applicants?: number; unread?: number; rejectReason?: string | null; contactEmail?: string;
@@ -55,7 +55,7 @@ function PostForm({ initial, onSaved, onCancel }: { initial?: Post; onSaved: () 
         }
       }}>
         <h2 className="text-lg font-semibold">{initial ? 'Sửa tin tuyển dụng' : 'Đăng tin tuyển dụng'}</h2>
-        <Alert>Tin được đội JobRadar duyệt trước khi hiện (thường trong 24 giờ), mở trong 30 ngày. <b>Không thu phí ứng viên</b> dưới bất kỳ hình thức nào.</Alert>
+        <Alert>Tin được đội NewJobDay duyệt trước khi hiện (thường trong 24 giờ), mở trong 30 ngày. <b>Không thu phí ứng viên</b> dưới bất kỳ hình thức nào.</Alert>
         <Field label="Tiêu đề công việc" required minLength={8} maxLength={150} value={f.title} onChange={set('title')} placeholder="Ví dụ: Lập trình viên React làm landing page" />
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Công ty / người tuyển" required maxLength={120} value={f.company} onChange={set('company')} />
@@ -67,12 +67,12 @@ function PostForm({ initial, onSaved, onCancel }: { initial?: Post; onSaved: () 
           <Field label="Tối thiểu (USD)" type="number" min={0} value={String(f.budgetMinUsd)} onChange={set('budgetMinUsd')} />
           <Field label="Tối đa (USD)" type="number" min={0} value={String(f.budgetMaxUsd)} onChange={set('budgetMaxUsd')} />
         </div>
-        <TagInput label="Kỹ năng cần" value={skills} onChange={setSkills} placeholder="react, figma, tiếng anh…" hint="Giúp JobRadar gửi tin tới đúng người." />
+        <TagInput label="Kỹ năng cần" value={skills} onChange={setSkills} placeholder="react, figma, tiếng anh…" hint="Giúp NewJobDay gửi tin tới đúng người." />
         <TextArea label="Mô tả công việc" required rows={10} minLength={80} maxLength={20000} showCount value={f.description} onChange={set('description')}
           placeholder="Việc cần làm, yêu cầu, thời hạn, cách làm việc, quyền lợi…" hint="Ít nhất 80 ký tự." />
         <div>
           <div className="mb-2 text-sm font-medium">Nhận hồ sơ</div>
-          <Pills options={[{ value: 'in_app', label: 'Trên JobRadar' }, { value: 'url', label: 'Qua link của tôi' }]} value={f.applyMode} onChange={(v: string) => setF({ ...f, applyMode: v as 'in_app' | 'url' })} label="Nhận hồ sơ" />
+          <Pills options={[{ value: 'in_app', label: 'Trên NewJobDay' }, { value: 'url', label: 'Qua link của tôi' }]} value={f.applyMode} onChange={(v: string) => setF({ ...f, applyMode: v as 'in_app' | 'url' })} label="Nhận hồ sơ" />
         </div>
         {f.applyMode === 'url'
           ? <Field label="Link ứng tuyển" type="url" required value={f.applyUrl ?? ''} onChange={set('applyUrl')} placeholder="https://" />
@@ -225,7 +225,7 @@ export function JobDetailPage({ postId }: { postId: string }) {
           {!data.own && <button type="button" onClick={() => setReporting(true)} className="text-sm text-muted hover:text-warn">⚑ Báo cáo tin này</button>}
         </div>
         <Card>
-          <span className="rounded-full bg-good-soft px-2.5 py-0.5 text-xs font-semibold text-good">✓ Đăng trực tiếp trên JobRadar</span>
+          <span className="rounded-full bg-good-soft px-2.5 py-0.5 text-xs font-semibold text-good">✓ Đăng trực tiếp trên NewJobDay</span>
           <h1 className="mt-3 text-2xl font-bold tracking-tight">{p.title}</h1>
           <div className="mt-1 text-sm text-muted">{p.companyUrl ? <a href={p.companyUrl} target="_blank" rel="noopener noreferrer nofollow" className="text-brand">{p.company}</a> : p.company} · {p.kind}{p.budgetText ? <> · <b className="text-good">{p.budgetText}</b></> : null} · hạn {date(p.expiresAt)}</div>
           {p.skills.length > 0 && <div className="mt-3 flex flex-wrap gap-1.5">{p.skills.map((s) => <span key={s} className="rounded-full bg-brand-soft px-2.5 py-0.5 text-xs text-brand">{s}</span>)}</div>}
@@ -271,7 +271,7 @@ export function JobDetailPage({ postId }: { postId: string }) {
             </Card>
           )}
       </div>
-      <ReportDialog job={reporting ? { id: `jobradar:${p.id}`, title: p.title } : null} onClose={() => setReporting(false)} />
+      <ReportDialog job={reporting ? { id: p.jobId || `newjobday:${p.id}`, title: p.title } : null} onClose={() => setReporting(false)} />
     </AppLayout>
   );
 }
@@ -288,10 +288,10 @@ export function MyApplicationsPage() {
     <AppLayout>
       <div className="mx-auto max-w-3xl space-y-4">
         <h1 className="text-2xl font-bold tracking-tight">Đơn đã gửi</h1>
-        <p className="text-sm text-muted">Các tin tuyển dụng trên JobRadar bạn đã ứng tuyển. Job ở trang khác, đánh dấu "Đã nộp" trong danh sách job.</p>
+        <p className="text-sm text-muted">Các tin tuyển dụng trên NewJobDay bạn đã ứng tuyển. Job ở trang khác, đánh dấu "Đã nộp" trong danh sách job.</p>
         {error && <Alert kind="error">{error}</Alert>}
         {!rows && !error && <div className="py-10 text-center text-brand"><Spinner /></div>}
-        {rows && !rows.length && <Card className="py-10 text-center text-muted">Bạn chưa ứng tuyển tin nào trên JobRadar.</Card>}
+        {rows && !rows.length && <Card className="py-10 text-center text-muted">Bạn chưa ứng tuyển tin nào trên NewJobDay.</Card>}
         {rows?.map((a) => (
           <Card key={a.id} className="flex flex-wrap items-center justify-between gap-3">
             <div>

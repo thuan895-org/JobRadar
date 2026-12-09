@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ADMIN_URL, Logo, SkipLink, ThemeToggle, daysLeft } from '@jobradar/shared';
+import { ADMIN_URL, Logo, SkipLink, ThemeToggle, daysLeft } from '@newjobday/shared';
 import { Link, navigate, useRoute } from './router';
 import { useSession } from './session';
 import { PlanBadge } from './pages/plans';

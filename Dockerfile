@@ -1,4 +1,4 @@
-# Portable production image for JobRadar Backend API (Render Docker, Fly.io, VPS, Railway).
+# Portable production image for NewJobDay Backend API (Render Docker, Fly.io, VPS, Railway).
 # Supports both decoupled API mode (PA2: ALLOWED_ORIGINS, CLIENT_URL, COOKIE_DOMAIN)
 # and single-origin mode out of the box.
 
@@ -28,7 +28,7 @@ COPY frontend/shared/package.json ./frontend/shared/
 COPY frontend/client/package.json ./frontend/client/
 COPY frontend/admin/package.json ./frontend/admin/
 
-RUN npm ci --omit=dev --workspace @jobradar/server && npm cache clean --force
+RUN npm ci --omit=dev --workspace @newjobday/server && npm cache clean --force
 
 COPY server ./server
 COPY --from=builder /app/frontend/client/dist ./frontend/client/dist
