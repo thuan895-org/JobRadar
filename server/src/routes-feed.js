@@ -42,6 +42,7 @@ function cleanFileName(header) {
 const STATUSES = ['new', 'saved', 'applied', 'hidden'];
 const FEED_DAYS = 21; // jobs older than this only show if the user saved or applied to them
 const FEED_LIMIT = 150;
+const NO_PROFILE_PREVIEW_LIMIT = 30; // new users without skills see 30 preview jobs before being asked to add skills
 const now = () => new Date().toISOString();
 
 async function setUserJob(userId, jobId, fields) {
@@ -220,18 +221,20 @@ export async function feed(user, params, config, { cacheLimit = SCORE_CACHE_PER_
     scores.set(r.id, scored);
   }
   const items = rows.map((r) => feedItem(r, rowScores.get(r.id))).filter((it) => !((it.flag === 'scam' || it.flag === 'closed') && it.status === 'new'));
+  const hasProfile = scoring.skills.length > 0;
   const tab = STATUSES.includes(params.get('tab')) || params.get('tab') === 'all' ? params.get('tab') : 'new';
   const regionOnly = (params.get('regionOnly') ?? (profile.region_only ? '1' : '0')) === '1';
-  // New jobs below 0 do not fit the profile at all; saved/applied/hidden ones always show.
+  // New jobs below 0 do not fit the profile at all; when the user has not set skills yet,
+  // show up to NO_PROFILE_PREVIEW_LIMIT newest jobs so they see an active feed right away.
   const rawMin = params.get('minScore');
   const parsedMin = rawMin !== null && rawMin !== '' ? Number(rawMin) : NaN;
-  const minScore = Number.isFinite(parsedMin) ? parsedMin : (tab === 'new' ? 0 : -999);
+  const minScore = Number.isFinite(parsedMin) ? parsedMin : (tab === 'new' && hasProfile ? 0 : -999);
 
   // Tab counts follow the same region filter and fit threshold as the list, so the numbers match what is shown.
   const counts = Object.fromEntries([...STATUSES, 'all'].map((s) => [s, 0]));
   for (const it of items) {
     if (regionOnly && !it.regionOk && it.status === 'new') continue;
-    if (it.status === 'new' && it.score < 0) continue;
+    if (hasProfile && it.status === 'new' && it.score < 0) continue;
     counts[it.status]++;
     counts.all++;
   }
@@ -242,13 +245,14 @@ export async function feed(user, params, config, { cacheLimit = SCORE_CACHE_PER_
     && it.score >= minScore
     && (!source || it.source === source));
 
-  const sort = params.get('sort') ?? 'fit';
+  const sort = params.get('sort') ?? (hasProfile ? 'fit' : 'new');
   const date = (it) => Date.parse(it.postedAt) || 0;
   shown.sort(sort === 'new' ? (a, b) => date(b) - date(a)
     : sort === 'score' ? (a, b) => b.score - a.score || date(b) - date(a)
     : (a, b) => (b.ai?.score ?? -1) - (a.ai?.score ?? -1) || b.score - a.score || date(b) - date(a));
 
-  const page = shown.slice(0, FEED_LIMIT);
+  const limit = !hasProfile && tab === 'new' ? NO_PROFILE_PREVIEW_LIMIT : FEED_LIMIT;
+  const page = shown.slice(0, limit);
   const missingTexts = page.filter((it) => !texts.has(it.id)).map((it) => it.id);
   const extraTexts = await descriptions(missingTexts);
   for (const it of page) it.description = texts.get(it.id) ?? extraTexts.get(it.id) ?? '';
@@ -257,7 +261,8 @@ export async function feed(user, params, config, { cacheLimit = SCORE_CACHE_PER_
     total: shown.length,
     counts,
     sources: [...new Set(items.map((it) => it.source))].sort(),
-    hasProfile: scoring.skills.length > 0,
+    hasProfile,
+    previewLimited: !hasProfile && tab === 'new' && shown.length > NO_PROFILE_PREVIEW_LIMIT,
     regionOnly,
     ai: aiConfigured(),
     cvRetention: cvRetentionInfo(profile),

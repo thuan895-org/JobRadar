@@ -34,7 +34,7 @@ type Job = {
   highlights: string[] | null;
 };
 type CvRetention = { cvStatus: 'ok' | 'expiring_soon' | 'expired' | 'none'; cvExpiresAt: string | null; cvDaysLeft: number | null; cvExpiredAt: string | null };
-type Feed = { jobs: Job[]; total: number; counts: Record<Status | 'all', number>; sources: string[]; hasProfile: boolean; regionOnly: boolean; ai: boolean; cvRetention?: CvRetention };
+type Feed = { jobs: Job[]; total: number; counts: Record<Status | 'all', number>; sources: string[]; hasProfile: boolean; previewLimited?: boolean; regionOnly: boolean; ai: boolean; cvRetention?: CvRetention };
 
 const TABS: { id: Status; label: string }[] = [
   { id: 'new', label: 'Mới' }, { id: 'saved', label: 'Đã lưu' }, { id: 'applied', label: 'Đã nộp' }, { id: 'hidden', label: 'Đã ẩn' },
@@ -478,7 +478,16 @@ export function FeedPage() {
         {jobs.length > shown && (
           <div className="text-center"><Button onClick={() => setShown(shown + PAGE)}>Xem thêm ({jobs.length - shown} job)</Button></div>
         )}
-        {feed && feed.total > jobs.length && jobs.length <= shown && (
+        {feed?.previewLimited && jobs.length <= shown && (
+          <Card className="space-y-2 border-brand/40 bg-brand-soft text-center">
+            <div className="font-semibold">Còn {feed.total - jobs.length} job mới khác đang chờ bạn!</div>
+            <p className="text-sm text-muted">Bạn đang xem trước {jobs.length} job mới nhất. Bổ sung kỹ năng vào hồ sơ (mất 2 phút) để mở khoá toàn bộ danh sách và xếp job hợp nhất lên đầu.</p>
+            <div className="pt-1">
+              <Link to="/onboarding" className="inline-block rounded-lg bg-brand px-4 py-2.5 text-sm font-semibold text-on-brand">Bổ sung kỹ năng ngay →</Link>
+            </div>
+          </Card>
+        )}
+        {feed && !feed.previewLimited && feed.total > jobs.length && jobs.length <= shown && (
           <p className="text-center text-sm text-muted">Đang hiện {jobs.length} job phù hợp nhất trong {feed.total}. Dùng ô tìm kiếm để thu hẹp.</p>
         )}
         <p className="pt-4 text-center text-xs text-muted">

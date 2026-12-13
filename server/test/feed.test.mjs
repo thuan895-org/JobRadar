@@ -33,7 +33,7 @@ console.log('\n== A designer, new account ==');
 const des = agent();
 await des('POST', '/api/auth/signup', { name: 'Lan', email: 'lan@test.vn', password: 'designer pass', acceptTerms: true });
 r = await des('GET', '/api/feed');
-check('no profile yet: told so, and the owner\'s data is not shared', r.data.hasProfile === false && r.data.counts.saved === 0 && r.data.counts.hidden === 0);
+check('no profile yet: told so, shows preview jobs, and the owner\'s data is not shared', r.data.hasProfile === false && r.data.jobs.length > 0 && r.data.counts.saved === 0 && r.data.counts.hidden === 0);
 r = await des('POST', '/api/profile', { skills: [{ id: 'graphic', level: 'main' }, { id: 'nope', level: 'main' }], regionOnly: true });
 check('profile saved; unknown catalogue ids dropped', r.status === 200 && r.data.profile.skills.length === 1);
 r = await des('GET', '/api/feed');
