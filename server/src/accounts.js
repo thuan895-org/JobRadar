@@ -116,13 +116,12 @@ export async function acceptTerms(id) {
 }
 
 export async function exportUserData(user) {
-  const [profile, jobs, applications, jobPosts, payments] = await Promise.all([
-    q(`SELECT skills, exclude_terms, min_budget_usd, region_only, summary, answers, cv_name, cv_mime, cv_text, ai_consent_at, updated_at FROM user_profiles WHERE user_id = $1`, [user.id]),
-    q(`SELECT job_id, status, ai_score, ai_reason, ai_flags, ai_scam, ai_checked_at, apply_kit, updated_at FROM user_jobs WHERE user_id = $1 ORDER BY updated_at DESC`, [user.id]),
-    q(`SELECT id, post_id, message, share_cv, status, created_at, updated_at FROM applications WHERE applicant_id = $1 ORDER BY created_at DESC`, [user.id]),
-    q(`SELECT id, title, company, company_url, description, skills, kind, budget_text, apply_mode, apply_url, contact_email, status, created_at, updated_at FROM job_posts WHERE employer_id = $1 ORDER BY created_at DESC`, [user.id]),
-    q(`SELECT id, amount_vnd, days, method, status, note, created_at FROM payments WHERE user_id = $1 ORDER BY created_at DESC`, [user.id]),
-  ]);
+  // Run sequentially to avoid saturating the small Neon connection pool (max=5).
+  const profile = await q(`SELECT skills, exclude_terms, min_budget_usd, region_only, summary, answers, cv_name, cv_mime, cv_size, cv_uploaded_at, cv_expired_at, cv_text, ai_consent_at, updated_at FROM user_profiles WHERE user_id = $1`, [user.id]);
+  const jobs = await q(`SELECT job_id, status, ai_score, ai_reason, ai_flags, ai_scam, ai_checked_at, apply_kit, updated_at FROM user_jobs WHERE user_id = $1 ORDER BY updated_at DESC`, [user.id]);
+  const applications = await q(`SELECT id, post_id, message, share_cv, status, created_at, updated_at FROM applications WHERE applicant_id = $1 ORDER BY created_at DESC`, [user.id]);
+  const jobPosts = await q(`SELECT id, title, company, company_url, description, skills, kind, budget_text, apply_mode, apply_url, contact_email, status, created_at, updated_at FROM job_posts WHERE employer_id = $1 ORDER BY created_at DESC`, [user.id]);
+  const payments = await q(`SELECT id, amount_vnd, days, method, status, note, created_at FROM payments WHERE user_id = $1 ORDER BY created_at DESC`, [user.id]);
   return {
     exportedAt: new Date().toISOString(),
     account: publicUser(user),

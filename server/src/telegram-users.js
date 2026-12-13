@@ -159,7 +159,7 @@ export async function channelDigest(config, appUrl, at = new Date()) {
   if (!picked.length) return false;
   const groups = new Map();
   for (const j of picked) groups.set(j.category, [...(groups.get(j.category) ?? []), j]);
-  const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const footer = `🔎 Xem job hợp với kỹ năng của bạn, kèm tóm tắt tiếng Việt và AI soạn hồ sơ: ${esc(clientBaseOf(appUrl))}/signup`;
   const lines = [`📋 <b>Job remote nhận người Việt hôm nay</b> (${picked.length} job)`, ''];
   let totalLen = lines.join('\n').length + footer.length + 4;

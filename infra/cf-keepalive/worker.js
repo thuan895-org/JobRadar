@@ -27,6 +27,7 @@ export default {
         headers: { 'User-Agent': 'NewJobDay-KeepAlive/1.0' },
         signal: AbortSignal.timeout(25000),
       });
+      await res.body?.cancel();
       console.log(`[keepalive] GET /healthz -> ${res.status} (${Date.now() - t0}ms)`);
     } catch (err) {
       console.error(`[keepalive] GET /healthz failed: ${err?.message || err}`);
@@ -44,6 +45,7 @@ export default {
           },
           signal: AbortSignal.timeout(25000),
         });
+        await scanRes.body?.cancel();
         console.log(`[keepalive] POST /api/cron/scan -> ${scanRes.status}`);
       } catch (err) {
         console.error(`[keepalive] POST /api/cron/scan failed: ${err?.message || err}`);

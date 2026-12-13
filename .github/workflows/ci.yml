@@ -3,6 +3,9 @@
 # Resend are all faked (see server/test/run.mjs).
 name: CI
 
+permissions:
+  contents: read
+
 on:
   push:
     branches: [main]

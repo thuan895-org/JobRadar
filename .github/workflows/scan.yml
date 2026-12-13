@@ -11,6 +11,9 @@
 # Once active, set DISABLE_IN_PROCESS_SCAN=1 on the web API server.
 name: NewJobDay Scanner
 
+permissions:
+  contents: read
+
 on:
   schedule:
     - cron: '15 * * * *'

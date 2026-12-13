@@ -7,7 +7,8 @@ import { q, withTx } from './db.js';
 import { PRO_PRICE_VND } from './accounts.js';
 
 export const PRO_DAYS = 30;
-export const billingMode = () => (process.env.BILLING_MODE || 'mock').toLowerCase();
+/** Defaults to 'live' in production/Render so mock checkout never fails open. */
+export const billingMode = () => (process.env.BILLING_MODE || (process.env.NODE_ENV === 'production' || process.env.RENDER ? 'live' : 'mock')).toLowerCase();
 
 /** Adds days of Pro, starting from today or from the end of the current Pro period. */
 export async function addProDays(userId, days, { method, amountVnd = 0, note = '' }) {

@@ -1,6 +1,6 @@
 // Small HTTP helpers shared by every route module.
 import { createHash, timingSafeEqual } from 'node:crypto';
-import { gzipSync } from 'node:zlib';
+import { gzip, gzipSync } from 'node:zlib';
 
 const COMPRESSIBLE = /^(application\/(json|xml|javascript)|text\/)/i;
 
@@ -22,6 +22,12 @@ export function send(res, code, body, type = 'application/json; charset=utf-8', 
   if (res._acceptsGzip && typeof payload === 'string' && COMPRESSIBLE.test(type) && !headers['Content-Encoding'] && Buffer.byteLength(payload) >= 1024) {
     const vary = mergeVary(existingVary, extraVary, 'Accept-Encoding');
     res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store', 'Content-Encoding': 'gzip', ...headers, Vary: vary });
+    if (Buffer.byteLength(payload) >= 16384) {
+      gzip(payload, (err, buf) => {
+        if (!res.writableEnded) res.end(err ? gzipSync(payload) : buf);
+      });
+      return;
+    }
     return res.end(gzipSync(payload));
   }
   const vary = mergeVary(existingVary, extraVary);
@@ -34,10 +40,12 @@ export function redirect(res, location, headers = {}) {
   res.end();
 }
 
-export async function readRaw(req, limit = 16384) {
+export async function readRaw(req, limit = 16384, timeoutMs = 15000) {
   const chunks = [];
   let size = 0;
+  const deadline = Date.now() + timeoutMs;
   for await (const chunk of req) {
+    if (Date.now() > deadline) throw Object.assign(new Error('Request body timeout'), { status: 408 });
     const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
     size += buf.length;
     if (size > limit) throw Object.assign(new Error('body too large'), { status: 413 });
@@ -149,11 +157,15 @@ export function applyCors(req, res) {
 }
 
 export function clientIp(req) {
+  if (process.env.TRUST_CLOUDFLARE === '1') {
+    const cfIp = String(req.headers['cf-connecting-ip'] ?? '').trim();
+    if (cfIp) return cfIp;
+  }
   const hops = Math.max(0, Number(process.env.TRUST_PROXY_HOPS ?? 1) || 0);
   const xff = String(req.headers['x-forwarded-for'] ?? '')
     .split(',').map((s) => s.trim()).filter(Boolean);
   if (hops > 0 && xff.length) return xff[Math.max(0, xff.length - hops)];
-  return req.socket.remoteAddress || '';
+  return req.socket?.remoteAddress || '';
 }
 
 /** Counts attempts per key; `hit` returns false once `max` is reached within the window. */
@@ -216,11 +228,13 @@ export function checkSameOrigin(req) {
   }
 }
 
-/** Reads a binary body (an uploaded file) up to `limit` bytes. */
-export async function readBytes(req, limit) {
+/** Reads a binary body (an uploaded file) up to `limit` bytes with a slow-upload timeout. */
+export async function readBytes(req, limit, timeoutMs = 25000) {
   const chunks = [];
   let size = 0;
+  const deadline = Date.now() + timeoutMs;
   for await (const chunk of req) {
+    if (Date.now() > deadline) throw Object.assign(new Error('Tải tệp lên quá chậm, vui lòng thử lại.'), { status: 408 });
     size += chunk.length;
     if (size > limit) throw Object.assign(new Error(`Tệp quá lớn (tối đa ${Math.round(limit / 1048576)} MB).`), { status: 413 });
     chunks.push(chunk);

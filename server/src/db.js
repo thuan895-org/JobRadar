@@ -233,6 +233,8 @@ export async function initDb() {
     ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS ai_consent_at TEXT;
     -- Optional Cloudflare R2 / S3 object key when CV PDFs are offloaded from Postgres.
     ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS cv_storage_key TEXT;
+    ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS cv_size INTEGER;
+    ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS cv_expired_at TEXT;
 
     CREATE TABLE IF NOT EXISTS user_tokens (
       token_hash TEXT PRIMARY KEY,
@@ -249,6 +251,13 @@ export async function initDb() {
       count INTEGER NOT NULL DEFAULT 0,
       items JSONB NOT NULL DEFAULT '[]',
       PRIMARY KEY (day, kind, user_id)
+    );
+    -- Persistent global (system-wide) rate/budget caps (AI calls, emails, etc.).
+    CREATE TABLE IF NOT EXISTS global_usage (
+      bucket TEXT NOT NULL,
+      kind TEXT NOT NULL,
+      count INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (bucket, kind)
     );
     -- Indexes for frequent joins, feeds, cleanup and admin queries.
     CREATE INDEX IF NOT EXISTS user_jobs_job ON user_jobs(job_id);
@@ -445,16 +454,30 @@ export async function consumeDailyItemQuota(userId, kind, itemId, max, day = tod
   });
 }
 
-/** Prunes expired sessions/tokens and old usage logs to keep Neon free-tier storage small. */
+/** Atomically increments a global (system-wide) counter in Postgres if below `max`. */
+export async function consumeGlobalQuota(kind, max, bucket = todayUtc()) {
+  if (!Number.isFinite(max) || max <= 0) return true;
+  const { rowCount } = await q(`
+    INSERT INTO global_usage (bucket, kind, count) VALUES ($1, $2, 1)
+    ON CONFLICT (bucket, kind) DO UPDATE SET count = global_usage.count + 1
+    WHERE global_usage.count < $3
+    RETURNING count
+  `, [bucket, kind, max]);
+  return rowCount > 0;
+}
+
+/** Prunes expired sessions/tokens, stale unsaved jobs and old usage logs to keep Neon free-tier storage small. */
 export async function pruneMaintenance(nowIso = new Date().toISOString()) {
   const nowMs = Date.parse(nowIso);
-  const dayCutoff = new Date(nowMs - 7 * 864e5).toISOString().slice(0, 10);
+  const dayCutoff = new Date(nowMs - 14 * 864e5).toISOString().slice(0, 10);
   const aiCutoff = new Date(nowMs - 90 * 864e5).toISOString();
-  const [s, t, d, a] = await Promise.all([
+  const [s, t, d, g, a, j] = await Promise.all([
     q('DELETE FROM sessions WHERE expires_at < $1', [nowIso]),
     q('DELETE FROM user_tokens WHERE expires_at < $1 OR used_at IS NOT NULL', [nowIso]),
     q('DELETE FROM daily_usage WHERE day < $1', [dayCutoff]),
+    q('DELETE FROM global_usage WHERE LEFT(bucket, 10) < $1', [dayCutoff]),
     q('DELETE FROM ai_usage WHERE at < $1', [aiCutoff]),
+    deleteStaleJobs(45),
   ]);
-  return { sessions: s.rowCount, tokens: t.rowCount, dailyUsage: d.rowCount, aiUsage: a.rowCount };
+  return { sessions: s.rowCount, tokens: t.rowCount, dailyUsage: d.rowCount, globalUsage: g.rowCount, aiUsage: a.rowCount, staleJobs: j };
 }

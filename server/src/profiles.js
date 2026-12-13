@@ -2,7 +2,6 @@
 // keyword groups), what to leave out, and the text the AI reads. Job scores
 // are computed from the profile when a user asks for their feed, so nothing
 // per-user is stored for jobs they never touched.
-import { randomUUID } from 'node:crypto';
 import { q } from './db.js';
 import { scoreJob } from './score.js';
 import { readProfile } from './ai.js';
@@ -38,11 +37,40 @@ const GLOBAL_EXCLUDE = ['director', 'vp ', 'vice president', 'head of', 'chief']
 const now = () => new Date().toISOString();
 const json = (v) => JSON.stringify(v);
 
-const EMPTY = { skills: [], exclude_terms: [], answers: {}, summary: '', region_only: true, min_budget_usd: 30, cv_name: null, cv_uploaded_at: null };
+export const CV_WARN_DAYS = 330; // ~11 months: remind user to refresh CV
+export const CV_EXPIRE_DAYS = 365; // 1 year: weekly cleanup deletes stale CVs
+export const globalCvMaxBytes = () => {
+  const v = Number(process.env.GLOBAL_CV_MAX_BYTES);
+  return Number.isFinite(v) && v > 0 ? v : 8 * 1024 ** 3; // 8 GB hard cap (2 GB safety margin below R2 10 GB free tier)
+};
+
+const EMPTY = { skills: [], exclude_terms: [], answers: {}, summary: '', region_only: true, min_budget_usd: 30, cv_name: null, cv_size: null, cv_uploaded_at: null, cv_expired_at: null };
+
+/** Computes CV retention state for UI warnings (11-month notice & 1-year auto-deletion notice). */
+export function cvRetentionInfo(profile, nowMs = Date.now()) {
+  if (profile?.cv_name && profile?.cv_uploaded_at) {
+    const uploadedMs = Date.parse(profile.cv_uploaded_at);
+    if (Number.isFinite(uploadedMs)) {
+      const expiresMs = uploadedMs + CV_EXPIRE_DAYS * 864e5;
+      const ageDays = (nowMs - uploadedMs) / 864e5;
+      const daysLeft = Math.max(0, Math.ceil((expiresMs - nowMs) / 864e5));
+      return {
+        cvStatus: ageDays >= CV_WARN_DAYS ? 'expiring_soon' : 'ok',
+        cvExpiresAt: new Date(expiresMs).toISOString(),
+        cvDaysLeft: daysLeft,
+        cvExpiredAt: null,
+      };
+    }
+  }
+  if (profile?.cv_expired_at) {
+    return { cvStatus: 'expired', cvExpiresAt: null, cvDaysLeft: 0, cvExpiredAt: profile.cv_expired_at };
+  }
+  return { cvStatus: 'none', cvExpiresAt: null, cvDaysLeft: null, cvExpiredAt: null };
+}
 
 /** The profile without the CV bytes. */
 export async function getProfile(userId) {
-  const { rows } = await q(`SELECT user_id, skills, exclude_terms, answers, summary, region_only, min_budget_usd, cv_name, cv_mime, cv_text, cv_uploaded_at, ai_consent_at, updated_at
+  const { rows } = await q(`SELECT user_id, skills, exclude_terms, answers, summary, region_only, min_budget_usd, cv_name, cv_mime, cv_size, cv_text, cv_uploaded_at, cv_expired_at, ai_consent_at, updated_at
     FROM user_profiles WHERE user_id = $1`, [userId]);
   return rows[0] ?? { ...EMPTY, user_id: userId };
 }
@@ -125,21 +153,37 @@ export function scoreRow(row, scoring) {
 
 // ---- CV ----
 
+export async function totalCvBytes() {
+  const { rows } = await q(`SELECT COALESCE(SUM(COALESCE(cv_size, octet_length(cv_data))), 0)::bigint AS total
+    FROM user_profiles WHERE cv_storage_key IS NOT NULL OR cv_data IS NOT NULL`);
+  return Number(rows[0]?.total ?? 0);
+}
+
 export async function saveCv(userId, { name, mime, data }) {
-  const prev = await q('SELECT cv_storage_key FROM user_profiles WHERE user_id = $1', [userId]);
+  const buf = Buffer.isBuffer(data) ? data : Buffer.from(data);
+  const prev = await q('SELECT cv_storage_key, COALESCE(cv_size, octet_length(cv_data), 0)::int AS prev_size FROM user_profiles WHERE user_id = $1', [userId]);
   const prevKey = prev.rows[0]?.cv_storage_key ?? null;
+  const prevSize = Number(prev.rows[0]?.prev_size ?? 0);
+  const maxBytes = globalCvMaxBytes();
+  const usedBytes = await totalCvBytes();
+  if (usedBytes - prevSize + buf.length > maxBytes) {
+    throw Object.assign(new Error('Hệ thống lưu trữ CV đang đạt giới hạn an toàn. Vui lòng thử lại sau.'), { status: 503 });
+  }
   let storageKey = null;
-  let dbData = data;
+  let dbData = buf;
   if (storageConfigured()) {
-    storageKey = `cv/${userId}/${randomUUID()}.pdf`;
-    await putObject(storageKey, data, mime);
+    // Deterministic key per user eliminates orphan objects from concurrent uploads.
+    storageKey = `cv/${userId}/current.pdf`;
+    await putObject(storageKey, buf, mime);
     dbData = null;
   }
   await q(`
-    INSERT INTO user_profiles (user_id, cv_name, cv_mime, cv_data, cv_storage_key, cv_uploaded_at, updated_at) VALUES ($1, $2, $3, $4, $5, $6, $6)
+    INSERT INTO user_profiles (user_id, cv_name, cv_mime, cv_data, cv_storage_key, cv_size, cv_uploaded_at, cv_expired_at, updated_at)
+    VALUES ($1, $2, $3, $4, $5, $6, $7, NULL, $7)
     ON CONFLICT (user_id) DO UPDATE SET cv_name = excluded.cv_name, cv_mime = excluded.cv_mime, cv_data = excluded.cv_data,
-      cv_storage_key = excluded.cv_storage_key, cv_text = NULL, cv_uploaded_at = excluded.cv_uploaded_at
-  `, [userId, name, mime, dbData, storageKey, now()]);
+      cv_storage_key = excluded.cv_storage_key, cv_size = excluded.cv_size, cv_text = NULL,
+      cv_uploaded_at = excluded.cv_uploaded_at, cv_expired_at = NULL, updated_at = excluded.updated_at
+  `, [userId, name, mime, dbData, storageKey, buf.length, now()]);
   if (prevKey && prevKey !== storageKey) {
     await deleteObject(prevKey).catch((err) => console.error(`[storage] failed to delete replaced CV: ${err.message}`));
   }
@@ -165,8 +209,35 @@ export async function getCv(userId) {
 export async function clearCv(userId) {
   const { rows } = await q('SELECT cv_storage_key FROM user_profiles WHERE user_id = $1', [userId]);
   const key = rows[0]?.cv_storage_key ?? null;
-  await q('UPDATE user_profiles SET cv_name = NULL, cv_mime = NULL, cv_data = NULL, cv_storage_key = NULL, cv_text = NULL, cv_uploaded_at = NULL WHERE user_id = $1', [userId]);
+  await q('UPDATE user_profiles SET cv_name = NULL, cv_mime = NULL, cv_data = NULL, cv_storage_key = NULL, cv_size = NULL, cv_text = NULL, cv_uploaded_at = NULL, cv_expired_at = NULL WHERE user_id = $1', [userId]);
   if (key) await deleteObject(key).catch((err) => console.error(`[storage] failed to delete CV: ${err.message}`));
+}
+
+/** Weekly retention cleanup: deletes CVs older than CV_EXPIRE_DAYS (365d) from R2 & DB and marks cv_expired_at. */
+export async function pruneExpiredCvs(nowIso = new Date().toISOString()) {
+  const cutoff = new Date(Date.parse(nowIso) - CV_EXPIRE_DAYS * 864e5).toISOString();
+  const { rows } = await q(`
+    SELECT user_id, cv_storage_key, COALESCE(cv_size, octet_length(cv_data), 0)::int AS bytes
+    FROM user_profiles
+    WHERE (cv_storage_key IS NOT NULL OR cv_data IS NOT NULL) AND cv_uploaded_at IS NOT NULL AND cv_uploaded_at <= $1
+  `, [cutoff]);
+  let deleted = 0;
+  let freedBytes = 0;
+  for (const row of rows) {
+    if (row.cv_storage_key) {
+      try {
+        await deleteObject(row.cv_storage_key);
+      } catch (err) {
+        console.error(`[cleanup] failed to delete R2 CV for ${row.user_id}: ${err.message}`);
+        continue; // retry next week rather than orphaning the R2 object
+      }
+    }
+    await q(`UPDATE user_profiles SET cv_name = NULL, cv_mime = NULL, cv_data = NULL, cv_storage_key = NULL, cv_size = NULL,
+      cv_text = NULL, cv_uploaded_at = NULL, cv_expired_at = $2, updated_at = $2 WHERE user_id = $1`, [row.user_id, nowIso]);
+    deleted += 1;
+    freedBytes += Number(row.bytes ?? 0);
+  }
+  return { deleted, freedBytes };
 }
 
 /** Keeps only catalogue skills with a known level from what the AI suggested. */

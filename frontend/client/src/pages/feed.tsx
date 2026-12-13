@@ -33,7 +33,8 @@ type Job = {
   flag: 'scam' | 'verified' | 'closed' | null;
   highlights: string[] | null;
 };
-type Feed = { jobs: Job[]; total: number; counts: Record<Status | 'all', number>; sources: string[]; hasProfile: boolean; regionOnly: boolean; ai: boolean };
+type CvRetention = { cvStatus: 'ok' | 'expiring_soon' | 'expired' | 'none'; cvExpiresAt: string | null; cvDaysLeft: number | null; cvExpiredAt: string | null };
+type Feed = { jobs: Job[]; total: number; counts: Record<Status | 'all', number>; sources: string[]; hasProfile: boolean; regionOnly: boolean; ai: boolean; cvRetention?: CvRetention };
 
 const TABS: { id: Status; label: string }[] = [
   { id: 'new', label: 'Mới' }, { id: 'saved', label: 'Đã lưu' }, { id: 'applied', label: 'Đã nộp' }, { id: 'hidden', label: 'Đã ẩn' },
@@ -414,6 +415,20 @@ export function FeedPage() {
             </div>
             <Link to="/onboarding" className="rounded-lg bg-brand px-4 py-2.5 text-sm font-semibold text-on-brand">Tạo hồ sơ</Link>
           </Card>
+        )}
+
+        {feed?.cvRetention?.cvStatus === 'expiring_soon' && feed.cvRetention.cvExpiresAt && (
+          <Alert>
+            <b>CV của bạn đã khá cũ (hơn 11 tháng)</b> và sẽ tự động xoá khi tròn 1 năm ({new Date(feed.cvRetention.cvExpiresAt).toLocaleDateString('vi-VN')}).{' '}
+            <Link to="/onboarding" className="font-semibold text-brand underline">Cập nhật CV mới →</Link>
+          </Alert>
+        )}
+
+        {feed?.cvRetention?.cvStatus === 'expired' && (
+          <Alert>
+            <b>CV cũ của bạn đã tự động xoá sau 1 năm lưu trữ.</b>{' '}
+            <Link to="/onboarding" className="font-semibold text-brand underline">Tải CV mới lên ngay →</Link>
+          </Alert>
         )}
 
         <div className="sm:sticky sm:top-[61px] z-[5] -mx-4 space-y-3 border-b border-line bg-bg/95 px-4 pt-1 pb-3 backdrop-blur">

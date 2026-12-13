@@ -5,19 +5,30 @@ import { q, getJob, getJobsByIds, getMeta, setMeta, consumeDailyQuota, consumeDa
 import { aiConfigured, scoreJobs, applyKit, prepareProfile, analyzeCv, aiContext } from './ai.js';
 import { addReport, REPORT_KINDS } from './reports.js';
 import { highlightsFor } from './highlights.js';
-import { CATALOG, LEVELS, getProfile, saveProfile, scoringConfig, scoreRow, profileText, claimLegacyData, saveCv, saveCvAnalysis, getCv, clearCv, cleanDraftSkills } from './profiles.js';
+import { CATALOG, LEVELS, getProfile, saveProfile, scoringConfig, scoreRow, profileText, claimLegacyData, saveCv, saveCvAnalysis, getCv, clearCv, cleanDraftSkills, cvRetentionInfo } from './profiles.js';
 import { publicUser, hasPro } from './accounts.js';
 import { requireUser, HttpError } from './routes-account.js';
-import { send, readJson, readBytes, decodeParam } from './http.js';
+import { send, readJson, readBytes, decodeParam, limiter } from './http.js';
 
 const CV_MAX = 2 * 1048576;
+const CV_UPLOADS_PER_DAY = 5;
 const CV_ANALYSES_PER_DAY = 5;
 const FREE_SUMMARIES = 20; // new job summaries a Free user can open per day
+const PRO_SUMMARIES = 150; // fair-use cap for trial/Pro so a bot cannot scrape-summarize the whole DB
 const AI_SCORES_PER_DAY = 200; // fair use for trial/Pro
 const KITS_PER_DAY = 40;
 const REPORTS_PER_DAY = 20;
+const cvDownloadLimiter = limiter(30, 15 * 60000);
 const aiScoreInflight = new Map(); // `${userId}:${jobId}` -> Promise<ai>
 const kitInflight = new Map(); // `${userId}:${jobId}` -> Promise<kit>
+
+function requireVerifiedForCostly(user) {
+  const enforce = process.env.REQUIRE_VERIFIED_EMAIL === '1'
+    || (process.env.REQUIRE_VERIFIED_EMAIL !== '0' && (process.env.NODE_ENV === 'production' || Boolean(process.env.RENDER)));
+  if (enforce && !user.email_verified) {
+    throw new HttpError(403, 'Vui lòng xác minh email trước khi dùng tính năng tải CV hoặc AI (kiểm tra hộp thư đến của bạn).');
+  }
+}
 
 /** Keeps letters, digits and a few safe characters from an uploaded file name. */
 function cleanFileName(header) {
@@ -85,10 +96,11 @@ const warmInflight = new Map(); // userId -> Promise<void>
 // Shared across every user: job descriptions rarely change, so caching the first 3,000 chars
 // in RAM avoids pulling ~10 MB from Neon on every user's cold first load.
 const descCache = new Map(); // jobId -> string (up to 3000 chars)
-const DESC_CACHE_MAX = 5000;
+const DESC_CACHE_MAX = 2000;
 const DESC_LEN = 3000;
-const SCORE_CACHE_USERS = 300;
-const SCORE_CACHE_PER_USER = 5000;
+const SCORE_CACHE_USERS = 60;
+const SCORE_CACHE_PER_USER = 1500;
+const FEED_QUERY_LIMIT = 2000;
 
 export function invalidateJobDescription(id) {
   if (id) descCache.delete(id);
@@ -156,7 +168,9 @@ export function warmFeed(user, config) {
         j.budget_min_usd, j.budget_max_usd, j.posted_at, j.bid_count, j.matched, j.first_seen, j.language
       FROM jobs j LEFT JOIN user_jobs uj ON uj.job_id = j.id AND uj.user_id = $1
       WHERE COALESCE(j.posted_at, j.first_seen) >= $2 OR uj.status IN ('saved', 'applied')
-    `, [user.id, cutoff]);
+      ORDER BY COALESCE(j.posted_at, j.first_seen) DESC
+      LIMIT $3
+    `, [user.id, cutoff, FEED_QUERY_LIMIT]);
     const scores = scoresFor(user, profile);
     const unscored = rows.filter((r) => !scores.has(r.id));
     const texts = await descriptions(unscored.map((r) => r.id));
@@ -184,7 +198,9 @@ export async function feed(user, params, config, { cacheLimit = SCORE_CACHE_PER_
     FROM jobs j LEFT JOIN user_jobs uj ON uj.job_id = j.id AND uj.user_id = $1
     WHERE (COALESCE(j.posted_at, j.first_seen) >= $2 OR uj.status IN ('saved', 'applied'))
       AND ($3 = '' OR j.title ILIKE $4 OR j.company ILIKE $4 OR j.description ILIKE $4)
-  `, [user.id, cutoff, searchText, `%${searchText.replace(/[\\%_]/g, (c) => `\\${c}`)}%`]);
+    ORDER BY COALESCE(j.posted_at, j.first_seen) DESC
+    LIMIT $5
+  `, [user.id, cutoff, searchText, `%${searchText.replace(/[\\%_]/g, (c) => `\\${c}`)}%`, FEED_QUERY_LIMIT]);
 
   // A job the admin marked as a scam disappears from New; if the user saved it, it stays there with a warning.
   // Scam or closed jobs leave New; anyone who saved or applied keeps them, with a mark.
@@ -244,6 +260,7 @@ export async function feed(user, params, config, { cacheLimit = SCORE_CACHE_PER_
     hasProfile: scoring.skills.length > 0,
     regionOnly,
     ai: aiConfigured(),
+    cvRetention: cvRetentionInfo(profile),
   };
 }
 
@@ -273,25 +290,29 @@ async function routeFor(user, req, res, url, path, ctx) {
 
   if (req.method === 'GET' && path === '/api/profile') {
     const profile = await getProfile(user.id);
-    return send(res, 200, { profile, catalog: CATALOG.map(({ id, label }) => ({ id, label })), levels: Object.keys(LEVELS) });
+    return send(res, 200, { profile: { ...profile, ...cvRetentionInfo(profile) }, catalog: CATALOG.map(({ id, label }) => ({ id, label })), levels: Object.keys(LEVELS) });
   }
   if (req.method === 'POST' && path === '/api/profile') {
     try {
-      return send(res, 200, { profile: await saveProfile(user.id, await readJson(req, 65536)) });
+      const saved = await saveProfile(user.id, await readJson(req, 65536));
+      return send(res, 200, { profile: { ...saved, ...cvRetentionInfo(saved) } });
     } catch (err) {
       throw err.status ? err : new HttpError(400, err.message);
     }
   }
 
   if (req.method === 'POST' && path === '/api/profile/cv') {
+    requireVerifiedForCostly(user);
     // Raw PDF bytes; the file name comes in a header. Analysis by the AI only with the user's explicit consent.
     if (!String(req.headers['content-type'] ?? '').startsWith('application/pdf')) throw new HttpError(415, 'Chỉ nhận CV dạng PDF.');
     const data = await readBytes(req, CV_MAX);
     if (data.subarray(0, 5).toString('latin1') !== '%PDF-') throw new HttpError(400, 'Tệp này không phải PDF.');
+    if (!(await consumeDailyQuota(user.id, 'cv_upload', CV_UPLOADS_PER_DAY))) throw new HttpError(429, `Bạn đã tải CV lên ${CV_UPLOADS_PER_DAY} lần hôm nay. Thử lại vào ngày mai nhé.`);
     const name = cleanFileName(req.headers['x-file-name']);
     if (url.searchParams.get('analyze') !== '1') {
       await saveCv(user.id, { name, mime: 'application/pdf', data });
-      return send(res, 200, { profile: await getProfile(user.id), draft: null });
+      const p = await getProfile(user.id);
+      return send(res, 200, { profile: { ...p, ...cvRetentionInfo(p) }, draft: null });
     }
     if (req.headers['x-ai-consent'] !== 'yes') throw new HttpError(400, 'Bạn cần đồng ý gửi CV cho AI để phân tích.');
     if (!aiConfigured()) throw new HttpError(400, 'AI chưa được bật trên server. Bạn có thể điền bảng hỏi giúp nhé.');
@@ -300,8 +321,9 @@ async function routeFor(user, req, res, url, path, ctx) {
     if (!result?.is_cv) throw new HttpError(400, 'Tệp này có vẻ không phải CV. Hãy tải lên CV của bạn hoặc điền bảng hỏi.');
     await saveCv(user.id, { name, mime: 'application/pdf', data });
     await saveCvAnalysis(user.id, result.cv_text);
+    const p = await getProfile(user.id);
     return send(res, 200, {
-      profile: await getProfile(user.id),
+      profile: { ...p, ...cvRetentionInfo(p) },
       draft: {
         skills: cleanDraftSkills(result.skills),
         extraKeywords: (Array.isArray(result.extra_keywords) ? result.extra_keywords : []).map((k) => String(k).toLowerCase().trim()).filter(Boolean).slice(0, 20),
@@ -310,6 +332,7 @@ async function routeFor(user, req, res, url, path, ctx) {
     });
   }
   if (req.method === 'GET' && path === '/api/profile/cv') {
+    if (!cvDownloadLimiter.hit(user.id)) throw new HttpError(429, 'Bạn vừa tải CV quá nhiều lần. Vui lòng thử lại sau ít phút.');
     const cv = await getCv(user.id);
     if (!cv) throw new HttpError(404, 'Bạn chưa tải CV lên.');
     res.writeHead(200, { 'Content-Type': cv.cv_mime, 'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(cv.cv_name)}`, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
@@ -317,7 +340,8 @@ async function routeFor(user, req, res, url, path, ctx) {
   }
   if (req.method === 'POST' && path === '/api/profile/cv/remove') {
     await clearCv(user.id);
-    return send(res, 200, { profile: await getProfile(user.id) });
+    const p = await getProfile(user.id);
+    return send(res, 200, { profile: { ...p, ...cvRetentionInfo(p) } });
   }
 
   if (req.method === 'GET' && path === '/api/feed') return send(res, 200, await feed(user, url.searchParams, ctx.config));
@@ -326,23 +350,21 @@ async function routeFor(user, req, res, url, path, ctx) {
     if (!aiConfigured()) throw new HttpError(400, 'AI chưa được bật trên server.');
     const { ids } = await readJson(req);
     if (!Array.isArray(ids)) throw new HttpError(400, 'ids must be a list');
-    if (!hasPro(user)) {
-      // Free: each job summarised for this user counts once against 20 a day. Already-made summaries are free to show.
-      const wanted = [...new Set(ids.map(String))].slice(0, 10);
-      const existing = new Map((await getJobsByIds(wanted)).map((j) => [j.id, j]));
-      const allowed = [];
-      let limited = false;
-      for (const id of wanted) {
-        const job = existing.get(id);
-        if (!job) continue;
-        if (job.ai_highlights || (await consumeDailyItemQuota(user.id, 'free_highlights', id, FREE_SUMMARIES))) allowed.push(id);
-        else limited = true;
-      }
-      const result = await highlightsFor(allowed);
-      return send(res, 200, { ...result, limited });
+    const wanted = [...new Set(ids.map(String))].slice(0, 10);
+    const existing = new Map((await getJobsByIds(wanted)).map((j) => [j.id, j]));
+    const isPro = hasPro(user);
+    const maxSummaries = isPro ? PRO_SUMMARIES : FREE_SUMMARIES;
+    const quotaKind = isPro ? 'pro_highlights' : 'free_highlights';
+    const allowed = [];
+    let limited = false;
+    for (const id of wanted) {
+      const job = existing.get(id);
+      if (!job) continue;
+      if (job.ai_highlights || (await consumeDailyItemQuota(user.id, quotaKind, id, maxSummaries))) allowed.push(id);
+      else limited = true;
     }
-    // At most 10 per request: only what is on screen. The summary is shared by every user.
-    return send(res, 200, await highlightsFor([...new Set(ids.map(String))].slice(0, 10)));
+    const result = await highlightsFor(allowed);
+    return send(res, 200, { ...result, limited });
   }
 
   const m = path.match(/^\/api\/feed\/(.+)\/(status|ai-score|apply-kit|report)$/);
@@ -364,6 +386,7 @@ async function routeFor(user, req, res, url, path, ctx) {
       return send(res, 200, { ok: true });
     }
     if (!aiConfigured()) throw new HttpError(400, 'AI chưa được bật trên server.');
+    requireVerifiedForCostly(user);
     if (!hasPro(user)) throw new HttpError(402, 'pro_required');
     const text = prepareProfile(profileText(await getProfile(user.id), user));
     const mine = await getUserJob(user.id, id);
@@ -384,14 +407,13 @@ async function routeFor(user, req, res, url, path, ctx) {
     }
     const { regenerate } = await readJson(req);
     if (mine?.apply_kit && !regenerate) return send(res, 200, { kit: mine.apply_kit });
-    if (regenerate || !kitInflight.has(key)) {
-      if (!(await consumeDailyQuota(user.id, 'apply_kit', KITS_PER_DAY))) throw new HttpError(429, 'Bạn đã soạn 40 bộ apply hôm nay. Thử lại vào ngày mai.');
-      const pending = applyKit(job, text)
-        .then(async (kit) => { await setUserJob(user.id, id, { apply_kit: JSON.stringify(kit) }); return kit; })
-        .finally(() => { if (kitInflight.get(key) === pending) kitInflight.delete(key); });
-      kitInflight.set(key, pending);
-    }
-    return send(res, 200, { kit: await kitInflight.get(key) });
+    if (kitInflight.has(key)) return send(res, 200, { kit: await kitInflight.get(key) });
+    if (!(await consumeDailyQuota(user.id, 'apply_kit', KITS_PER_DAY))) throw new HttpError(429, 'Bạn đã soạn 40 bộ apply hôm nay. Thử lại vào ngày mai.');
+    const pending = applyKit(job, text)
+      .then(async (kit) => { await setUserJob(user.id, id, { apply_kit: JSON.stringify(kit) }); return kit; })
+      .finally(() => { if (kitInflight.get(key) === pending) kitInflight.delete(key); });
+    kitInflight.set(key, pending);
+    return send(res, 200, { kit: await pending });
   }
 
   throw new HttpError(404, 'not found');

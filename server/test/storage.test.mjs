@@ -1,9 +1,11 @@
 // Tests for S3-compatible / Cloudflare R2 CV storage (AWS SigV4, upload, download, replace, delete, DB fallback).
 const R = new URL('../src/', import.meta.url).href;
-const { initDb, pool } = await import(R + 'db.js');
+const { initDb, pool, consumeGlobalQuota } = await import(R + 'db.js');
 const { createUser, deleteUser } = await import(R + 'accounts.js');
-const { saveCv, getCv, clearCv } = await import(R + 'profiles.js');
+const { saveCv, getCv, clearCv, getProfile, cvRetentionInfo, pruneExpiredCvs } = await import(R + 'profiles.js');
 const { storageConfigured, signAwsV4 } = await import(R + 'storage.js');
+const { billingMode } = await import(R + 'billing.js');
+const { clientIp } = await import(R + 'http.js');
 
 await initDb();
 const checks = [];
@@ -84,13 +86,64 @@ check('saveCv uploads to R2 and keeps Postgres cv_data NULL', row1.cv_data === n
 const got1 = await getCv(r2User.id);
 check('getCv downloads exact bytes back from R2', got1?.cv_name === 'cv1.pdf' && Buffer.from(got1.cv_data).equals(pdf1));
 
-// 6. Re-upload replaces old R2 object cleanly
+// 6. Re-upload uses deterministic key (zero orphan race) and keeps only 1 object
 const pdf2 = Buffer.from('%PDF-1.4\nsecond r2 cv\n%%EOF');
-await saveCv(r2User.id, { name: 'cv2.pdf', mime: 'application/pdf', data: pdf2 });
+await Promise.all([
+  saveCv(r2User.id, { name: 'cv2a.pdf', mime: 'application/pdf', data: pdf2 }),
+  saveCv(r2User.id, { name: 'cv2.pdf', mime: 'application/pdf', data: pdf2 }),
+]);
 const row2 = (await pool.query('SELECT cv_storage_key FROM user_profiles WHERE user_id = $1', [r2User.id])).rows[0];
-check('re-uploading CV removes previous R2 object and keeps only the new one', row2.cv_storage_key !== row1.cv_storage_key && bucket.size === 1);
+check('concurrent re-uploads use deterministic key with zero R2 orphans', row2.cv_storage_key === `cv/${r2User.id}/current.pdf` && bucket.size === 1);
 const got2 = await getCv(r2User.id);
 check('getCv returns the updated CV bytes', Buffer.from(got2.cv_data).equals(pdf2));
+
+// 6b. Global R2 storage cap blocks uploads exceeding GLOBAL_CV_MAX_BYTES
+process.env.GLOBAL_CV_MAX_BYTES = '40';
+let capErr = null;
+try {
+  await saveCv(r2User.id, { name: 'too-big.pdf', mime: 'application/pdf', data: Buffer.from('%PDF-1.4\n' + 'x'.repeat(100)) });
+} catch (err) {
+  capErr = err;
+}
+delete process.env.GLOBAL_CV_MAX_BYTES;
+check('saveCv enforces GLOBAL_CV_MAX_BYTES hard cap with 503', capErr?.status === 503);
+
+// 6c. 11-month warning and 1-year weekly CV retention pruning
+const daysAgo = (d) => new Date(Date.now() - d * 864e5).toISOString();
+await pool.query('UPDATE user_profiles SET cv_uploaded_at = $2 WHERE user_id = $1', [r2User.id, daysAgo(340)]);
+const warnInfo = cvRetentionInfo(await getProfile(r2User.id));
+check('cvRetentionInfo warns user at 11+ months (expiring_soon)', warnInfo.cvStatus === 'expiring_soon' && warnInfo.cvDaysLeft > 0 && warnInfo.cvDaysLeft <= 26);
+
+await pool.query('UPDATE user_profiles SET cv_uploaded_at = $2 WHERE user_id = $1', [r2User.id, daysAgo(370)]);
+const pruned = await pruneExpiredCvs();
+const expiredProfile = await getProfile(r2User.id);
+const expiredInfo = cvRetentionInfo(expiredProfile);
+check('pruneExpiredCvs deletes >365d CV from R2 & DB and sets cv_expired_at',
+  pruned.deleted === 1 && bucket.size === 0 && expiredProfile.cv_name === null && expiredInfo.cvStatus === 'expired');
+
+// Re-uploading clears cv_expired_at back to ok
+await saveCv(r2User.id, { name: 'fresh.pdf', mime: 'application/pdf', data: pdf1 });
+const freshInfo = cvRetentionInfo(await getProfile(r2User.id));
+check('uploading a fresh CV clears expired status back to ok', freshInfo.cvStatus === 'ok' && freshInfo.cvExpiredAt === null && bucket.size === 1);
+
+// 6d. Global quota cap, production billing fail-closed, and CF-Connecting-IP
+check('consumeGlobalQuota enforces atomic system-wide limit',
+  (await consumeGlobalQuota('test_cap', 2, '2099-01-01')) === true
+  && (await consumeGlobalQuota('test_cap', 2, '2099-01-01')) === true
+  && (await consumeGlobalQuota('test_cap', 2, '2099-01-01')) === false);
+
+const prevRender = process.env.RENDER;
+const prevBilling = process.env.BILLING_MODE;
+delete process.env.BILLING_MODE;
+process.env.RENDER = 'true';
+check('billingMode() fails closed to live on Render when BILLING_MODE is unset', billingMode() === 'live');
+if (prevRender === undefined) delete process.env.RENDER; else process.env.RENDER = prevRender;
+if (prevBilling === undefined) delete process.env.BILLING_MODE; else process.env.BILLING_MODE = prevBilling;
+
+process.env.TRUST_CLOUDFLARE = '1';
+check('clientIp() reads CF-Connecting-IP when TRUST_CLOUDFLARE=1',
+  clientIp({ headers: { 'cf-connecting-ip': '203.0.113.9', 'x-forwarded-for': '198.51.100.1, 10.0.0.1' }, socket: { remoteAddress: '127.0.0.1' } }) === '203.0.113.9');
+delete process.env.TRUST_CLOUDFLARE;
 
 // 7. clearCv deletes from R2
 await clearCv(r2User.id);

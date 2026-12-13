@@ -18,6 +18,10 @@ type Profile = {
   min_budget_usd: number;
   cv_name: string | null;
   cv_uploaded_at: string | null;
+  cvStatus?: 'ok' | 'expiring_soon' | 'expired' | 'none';
+  cvExpiresAt?: string | null;
+  cvDaysLeft?: number | null;
+  cvExpiredAt?: string | null;
   updated_at?: string;
 };
 type ProfileResponse = { profile: Profile; catalog: { id: string; label: string }[] };
@@ -320,6 +324,18 @@ export function ProfilePage() {
         </div>
         {saved && <Alert kind="success">Đã lưu hồ sơ.</Alert>}
         {cvError && <Alert kind="error">{cvError}</Alert>}
+        {cv.cvStatus === 'expiring_soon' && cv.cvExpiresAt && (
+          <Alert>
+            <b>CV của bạn đã tải lên hơn 11 tháng trước</b> và sẽ tự động được xoá vào ngày <b>{new Date(cv.cvExpiresAt).toLocaleDateString('vi-VN')}</b> (sau tròn 1 năm) để bảo mật dữ liệu và giữ hồ sơ luôn mới.{' '}
+            <Link to="/onboarding" className="font-semibold text-brand underline">Tải CV mới lên ngay</Link>.
+          </Alert>
+        )}
+        {cv.cvStatus === 'expired' && (
+          <Alert>
+            <b>CV cũ của bạn đã tự động xoá sau 1 năm lưu trữ</b> để bảo vệ dữ liệu cá nhân. Hãy{' '}
+            <Link to="/onboarding" className="font-semibold text-brand underline">tải CV mới lên</Link> để NewJobDay tiếp tục gợi ý job và soạn hồ sơ chính xác nhé!
+          </Alert>
+        )}
         <Card className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <div className="font-semibold">CV</div>

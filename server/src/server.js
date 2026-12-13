@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHmac, createHash, timingSafeEqual } from 'node:crypto';
 import { ROOT, loadConfig, loadEnv } from './util.js';
-import { initDb, listJobs, setStatus, counts, getMeta, getJob, saveApplyKit } from './db.js';
+import { initDb, listJobs, setStatus, counts, getMeta, getJob, saveApplyKit, pruneMaintenance } from './db.js';
 import { runOnce, aiScoreOne, scanRunning, appUrl, telegramQueue } from './run.js';
 import { getTelegramSettings, saveTelegramSettings, inQuietHours, localTime } from './settings.js';
 import { telegramConfigured, sendTelegram, formatJob, explainTelegramError, webhookSecret, setupWebhook, handleUpdate } from './telegram.js';
@@ -16,7 +16,8 @@ import { linkChat } from './telegram-users.js';
 import { handlePublicPages } from './public-pages.js';
 import { handleRecruitRoutes } from './recruit.js';
 import { storageConfigured } from './storage.js';
-import { clientIp, readRaw, decodeParam, checkSameOrigin, applyCors, allowedOrigins, cookieDomain } from './http.js';
+import { pruneExpiredCvs, totalCvBytes, globalCvMaxBytes } from './profiles.js';
+import { clientIp, readRaw, decodeParam, checkSameOrigin, applyCors, allowedOrigins, cookieDomain, limiter } from './http.js';
 
 loadEnv();
 const config = loadConfig();
@@ -64,8 +65,9 @@ function sessionCookie(req, value, maxAgeSeconds) {
   return `${COOKIE}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSeconds}${https ? '; Secure' : ''}`;
 }
 
-// Slows down password guessing: 10 wrong tries per IP per 15 minutes.
-const failures = new Map(); // ip -> { n, until }
+// Slows down password guessing & single-IP floods (bounded maps prevent RAM exhaustion).
+const loginLimiter = limiter(10, 15 * 60000);
+const globalApiLimiter = limiter(240, 60000);
 
 const loginPage = (error = '') => `<!doctype html><html lang="vi"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>NewJobDay</title>
@@ -91,16 +93,15 @@ async function readBody(req) {
   return raw ? JSON.parse(raw) : {};
 }
 
-function cronAllowed(req, url) {
+function cronAllowed(req) {
   if (!CRON_SECRET) return false;
   const auth = req.headers.authorization ?? '';
-  const given = auth.startsWith('Bearer ') ? auth.slice(7) : url.searchParams.get('key') ?? '';
+  const given = auth.startsWith('Bearer ') ? auth.slice(7) : '';
   return given !== '' && sameText(given, CRON_SECRET);
 }
 
 // Sent with every response. The app and admin (built by Vite, no inline
-// scripts) also get a strict Content-Security-Policy; Google's ad domains are
-// allowed there because Free users may see ads after consenting.
+// scripts) get strict Content-Security-Policies; admin never allows ad hosts.
 const AD_HOSTS = 'https://pagead2.googlesyndication.com https://*.googlesyndication.com https://*.doubleclick.net https://*.google.com https://*.gstatic.com https://*.adtrafficquality.google';
 const APP_CSP = [
   "default-src 'self'",
@@ -114,6 +115,18 @@ const APP_CSP = [
   "form-action 'self'",
   "object-src 'none'",
 ].join('; ');
+const ADMIN_CSP = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: https:",
+  "connect-src 'self'",
+  "frame-src 'none'",
+  "frame-ancestors 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "object-src 'none'",
+].join('; ');
 
 function setSecurityHeaders(req, res, url) {
   res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -121,7 +134,8 @@ function setSecurityHeaders(req, res, url) {
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()');
   if (req.headers['x-forwarded-proto'] === 'https') res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
-  if (/^\/(app|admin)(\/|$)/.test(url.pathname)) res.setHeader('Content-Security-Policy', APP_CSP);
+  if (/^\/admin(\/|$)/.test(url.pathname)) res.setHeader('Content-Security-Policy', ADMIN_CSP);
+  else if (/^\/app(\/|$)/.test(url.pathname)) res.setHeader('Content-Security-Policy', APP_CSP);
 }
 
 const server = createServer(async (req, res) => {
@@ -134,12 +148,37 @@ const server = createServer(async (req, res) => {
     // Open to everyone: health check, login, and the cron trigger (it has its own secret).
     if (url.pathname === '/healthz') return send(res, 200, { ok: true, scanning: scanRunning() });
 
-    if (url.pathname === '/api/cron/scan' && (req.method === 'GET' || req.method === 'POST')) {
-      if (!cronAllowed(req, url)) return send(res, 401, { error: 'bad cron secret' });
+    if (url.pathname === '/api/cron/scan' && req.method === 'POST') {
+      if (!cronAllowed(req)) return send(res, 401, { error: 'bad cron secret' });
       // Answer at once (cron services wait ~30s at most); the scan goes on in the background.
       const already = scanRunning();
       runOnce().catch((err) => console.error('cron scan failed:', err));
       return send(res, 202, { started: !already, alreadyRunning: already });
+    }
+
+    // Weekly maintenance: delete CVs older than 1 year (R2 + DB), prune stale DB rows, alert admin if needed.
+    if (url.pathname === '/api/cron/cleanup' && req.method === 'POST') {
+      if (!cronAllowed(req)) return send(res, 401, { error: 'bad cron secret' });
+      const cv = await pruneExpiredCvs();
+      const db = await pruneMaintenance();
+      const usedBytes = await totalCvBytes();
+      const maxBytes = globalCvMaxBytes();
+      const pct = maxBytes > 0 ? Math.round((usedBytes / maxBytes) * 100) : 0;
+      if (telegramConfigured() && (cv.deleted > 0 || pct >= 75)) {
+        const mb = (usedBytes / 1048576).toFixed(1);
+        const freedMb = (cv.freedBytes / 1048576).toFixed(1);
+        await sendTelegram([
+          `🧹 <b>Dọn dẹp định kỳ NewJobDay</b>`,
+          `• CV quá 1 năm đã xóa: <b>${cv.deleted}</b> (giải phóng ${freedMb} MB)`,
+          `• Dung lượng CV hiện tại: <b>${mb} MB</b> (${pct}% ngưỡng an toàn)`,
+          `• DB đã dọn: ${db.staleJobs} job cũ, ${db.sessions} phiên, ${db.dailyUsage} quota`,
+        ].join('\n')).catch((err) => console.error(`[cleanup] telegram alert failed: ${err.message}`));
+      }
+      return send(res, 200, { ok: true, cv, db, cvUsedBytes: usedBytes, cvCapPct: pct });
+    }
+
+    if (!process.env.TEST_PUBLIC_URL && !globalApiLimiter.hit(clientIp(req))) {
+      return send(res, 429, { error: 'Quá nhiều yêu cầu từ địa chỉ IP này. Vui lòng thử lại sau 1 phút.' });
     }
 
     // Telegram calls this when someone writes to the bot. The secret header proves it is Telegram.
@@ -171,18 +210,14 @@ const server = createServer(async (req, res) => {
       if (req.method === 'GET') return send(res, 200, loginPage(), 'text/html; charset=utf-8');
       if (req.method === 'POST') {
         const ip = clientIp(req);
-        const f = failures.get(ip);
-        if (f && f.n >= 10 && f.until > Date.now()) {
+        if (!loginLimiter.hit(ip)) {
           return send(res, 429, loginPage('Sai quá nhiều lần. Thử lại sau 15 phút.'), 'text/html; charset=utf-8');
         }
         const password = new URLSearchParams(await readRaw(req)).get('password') ?? '';
         if (PASSWORD && sameText(password, PASSWORD)) {
-          failures.delete(ip);
+          loginLimiter.reset(ip);
           return send(res, 303, '', 'text/plain', { Location: '/classic', 'Set-Cookie': sessionCookie(req, newSession(), SESSION_DAYS * 86400) });
         }
-        if (failures.size > 1000) for (const [k, v] of failures) if (v.until <= Date.now()) failures.delete(k);
-        const n = f && f.until > Date.now() ? f.n + 1 : 1;
-        failures.set(ip, { n, until: Date.now() + 15 * 60000 });
         return send(res, 401, loginPage('Sai mật khẩu.'), 'text/html; charset=utf-8');
       }
     }
@@ -292,6 +327,10 @@ const server = createServer(async (req, res) => {
     send(res, err.status ?? 500, { error: err.message });
   }
 });
+
+server.headersTimeout = 15000;
+server.requestTimeout = 60000;
+server.keepAliveTimeout = 65000;
 
 await initDb();
 server.listen(PORT, HOST, () => {

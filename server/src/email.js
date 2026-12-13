@@ -1,7 +1,12 @@
 // Sends account emails (verify address, reset password) through Resend's API.
 // Without RESEND_API_KEY nothing is sent; on a local run the link is printed
 // so the flow can still be tried.
+import { consumeGlobalQuota } from './db.js';
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const globalEmailMaxPerDay = () => {
+  const v = Number(process.env.GLOBAL_EMAIL_MAX_PER_DAY);
+  return Number.isFinite(v) && v > 0 ? v : 90; // 90/day <= 2,700/month (safely under Resend 3,000 free cap)
+};
 
 export function emailConfigured() {
   return Boolean(process.env.RESEND_API_KEY && process.env.EMAIL_FROM);
@@ -23,6 +28,10 @@ async function sendEmail({ to, subject, html, link, isLocal }) {
   if (!emailConfigured()) {
     if (isLocal) console.log(`[email] not configured; link for ${to}: ${link}`);
     else console.log(`[email] not configured (RESEND_API_KEY / EMAIL_FROM): "${subject}" not sent`);
+    return false;
+  }
+  if (!(await consumeGlobalQuota('email', globalEmailMaxPerDay()))) {
+    console.error(`[email] global daily cap reached; "${subject}" skipped`);
     return false;
   }
   const res = await fetch('https://api.resend.com/emails', {

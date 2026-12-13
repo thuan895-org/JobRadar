@@ -22,7 +22,10 @@ import { clientBaseOf, clientHref, siteUrlOf, adminUrl } from './util.js';
 const SESSION_COOKIE = 'njd_user';
 const OAUTH_COOKIE = 'njd_oauth';
 const perIp = limiter(30, 15 * 60000); // sign up, log in, forgot password
-const perEmail = limiter(10, 15 * 60000); // wrong passwords for one account
+const perEmailLogin = limiter(10, 15 * 60000); // wrong passwords per ip+email (prevents remote admin lockout)
+const perEmailSend = limiter(3, 60 * 60000); // max 3 verification/reset emails per hour per address
+const perUserExport = limiter(3, 60 * 60000); // max 3 full PDPD exports per hour per user
+const perUserMockPay = limiter(5, 60 * 60000);
 
 const googleEnabled = () => Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET);
 
@@ -218,11 +221,12 @@ async function route(req, res, url, path, ctx) {
     rateLimit(req);
     const body = await readJson(req);
     const email = normalizeEmail(body.email);
-    if (!perEmail.hit(email)) throw new HttpError(429, 'Sai mật khẩu quá nhiều lần. Vui lòng đợi 15 phút hoặc đặt lại mật khẩu.');
+    const lockKey = `${clientIp(req)}:${email}`;
+    if (!perEmailLogin.hit(lockKey)) throw new HttpError(429, 'Sai mật khẩu quá nhiều lần. Vui lòng đợi 15 phút hoặc đặt lại mật khẩu.');
     const user = await findUserByEmail(email);
     if (user && !user.password_hash) throw new HttpError(400, 'Tài khoản này đăng nhập bằng Google. Bấm "Tiếp tục với Google".');
     if (!user || !(await checkPassword(String(body.password ?? ''), user.password_hash))) throw new HttpError(401, 'Email hoặc mật khẩu không đúng.');
-    perEmail.reset(email);
+    perEmailLogin.reset(lockKey);
     ctx.onAuth?.(user);
     return send(res, 200, { user: publicUser(user) }, undefined, { 'Set-Cookie': await startSession(req, user) });
   }
@@ -259,6 +263,7 @@ async function route(req, res, url, path, ctx) {
     rateLimit(req);
     const user = await requireUser(req, { consent: false });
     if (user.email_verified) return send(res, 200, { sent: false, alreadyVerified: true });
+    if (!perEmailSend.hit(`verify:${user.email}`)) throw new HttpError(429, 'Bạn vừa yêu cầu gửi email xác minh. Vui lòng kiểm tra hộp thư hoặc thử lại sau.');
     return send(res, 200, { sent: await sendVerification(user, ctx) });
   }
 
@@ -267,7 +272,7 @@ async function route(req, res, url, path, ctx) {
     const body = await readJson(req);
     const user = await findUserByEmail(body.email);
     // Same answer whether or not the account exists, so this cannot be used to probe emails.
-    if (user) {
+    if (user && perEmailSend.hit(`reset:${user.email}`)) {
       const token = await createToken(user.id, 'reset', 60);
       await sendResetEmail(user.email, `${clientBaseOf(ctx.appUrl)}/reset?token=${token}`, ctx.isLocal);
     }
@@ -311,6 +316,7 @@ async function route(req, res, url, path, ctx) {
 
   if (method === 'GET' && path === '/api/me/export') {
     const user = await requireUser(req, { consent: false });
+    if (!perUserExport.hit(user.id)) throw new HttpError(429, 'Bạn vừa xuất dữ liệu. Vui lòng thử lại sau 1 giờ.');
     const data = await exportUserData(user);
     return send(res, 200, data, 'application/json; charset=utf-8', { 'Content-Disposition': 'attachment; filename="newjobday-du-lieu-cua-toi.json"' });
   }
@@ -334,6 +340,7 @@ async function route(req, res, url, path, ctx) {
   if (method === 'POST' && path === '/api/billing/mock-pay') {
     const user = await requireUser(req);
     if (billingMode() !== 'mock') throw new HttpError(400, 'Thanh toán thử nghiệm đã tắt.');
+    if (!perUserMockPay.hit(user.id)) throw new HttpError(429, 'Thử quá nhiều lần. Vui lòng thử lại sau.');
     const fresh = await addProDays(user.id, PRO_DAYS, { method: 'mock', amountVnd: 0, note: 'test checkout' });
     return send(res, 200, { user: publicUser(fresh) });
   }
