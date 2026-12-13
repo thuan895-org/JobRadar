@@ -1,6 +1,8 @@
 # NewJobDay ("New job đây!")
 
-Tự động gom job remote / freelance từ các nguồn **có API công khai**, chấm điểm theo kỹ năng của bạn, hiển thị trên trang web `http://localhost:4321` và báo job mới qua Telegram.
+> 📚 **Toàn bộ tài liệu kiến trúc, hạ tầng PA2, bảo mật 4 lớp, biến môi trường và sổ tay vận hành đã được gom gọn tại thư mục [`wiki/`](wiki/README.md).**
+
+Tự động gom job remote / freelance từ các nguồn **có API công khai**, chấm điểm theo kỹ năng của bạn, hiển thị trên trang web `http://localhost:4321` (production: https://newjobday.com) và báo job mới qua Telegram.
 
 Cần Node.js 22.5 trở lên và một database Postgres (dùng [Neon](https://neon.tech) miễn phí). Mọi kết quả AI được lưu theo id job trong database, nên mỗi job chỉ gọi AI một lần cho mỗi loại kết quả.
 
@@ -175,7 +177,7 @@ Lưu ý: số giờ chạy miễn phí của Render tính chung cho cả tài kh
 
 ### 4. Tách BE–FE trên domain riêng (Cloudflare Pages + R2 + Docker/Render + GitHub Actions Scanner)
 
-NewJobDay hỗ trợ sẵn kiến trúc **PA2 Cloud-Agnostic** (tách `app.newjobday.com`, `admin.newjobday.com` lên Cloudflare Pages 0đ, `api.newjobday.com` thuần API bằng Node/Docker, CV trên Cloudflare R2, scanner tách riêng trong `.github/workflows/scan.yml`, và worker giữ ấm `infra/cf-keepalive/`). Xem hướng dẫn cấu hình đầy đủ tại [docs/INFRASTRUCTURE-PA2.md](docs/INFRASTRUCTURE-PA2.md).
+NewJobDay chạy live theo kiến trúc **PA2 Cloud-Agnostic** trên `newjobday.com` (`app.`, `admin.`, `api.`, Cloudflare R2, WAF/Cache, Keep-Alive Worker, GitHub Actions Scanner & Weekly Cleanup). Xem hướng dẫn & tài liệu vận hành đầy đủ tại [wiki/README.md](wiki/README.md) (đặc biệt là [wiki/architecture/infrastructure-pa2.md](wiki/architecture/infrastructure-pa2.md) và [wiki/security/security-and-capacity-plan.md](wiki/security/security-and-capacity-plan.md)).
 
 ### Dọn dữ liệu
 
@@ -239,6 +241,6 @@ frontend/
   client/                  ứng dụng cho người dùng, chạy ở /app/ hoặc subdomain riêng (React + Vite + Tailwind)
   admin/                   trang quản trị, chạy ở /admin/ hoặc subdomain riêng
 infra/cf-keepalive/        Cloudflare Worker Cron giữ ấm API và (tuỳ chọn) kích hoạt scan
-docs/INFRASTRUCTURE-PA2.md hướng dẫn triển khai tách BE–FE (Pages, R2, Docker, GH Actions, Resend)
+wiki/                      Toàn bộ tài liệu dự án (kiến trúc, hạ tầng PA2, bảo mật, vận hành, lịch sử)
 Dockerfile                 ảnh container Node 22 chuẩn để deploy trên Render/Fly.io/VPS
 ```
